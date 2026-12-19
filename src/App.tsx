@@ -75,9 +75,11 @@ function Main({ onLogout }: { onLogout: () => void }) {
       <main>
         {err && <div className="warn">{err}</div>}
         <div className="bar">
-          <select value={year} onChange={(e) => setYear(+e.target.value)}>
-            {Array.from({ length: 6 }, (_, i) => new Date().getFullYear() + 1 - i).map((y) => <option key={y} value={y}>{y}年</option>)}
-          </select>
+          {tab !== 'settings' && (
+            <select value={year} onChange={(e) => setYear(+e.target.value)}>
+              {Array.from({ length: 6 }, (_, i) => new Date().getFullYear() + 1 - i).map((y) => <option key={y} value={y}>{y}年</option>)}
+            </select>
+          )}
           {tab === 'list' && (
             <select value={month} onChange={(e) => setMonth(+e.target.value)}>
               <option value={0}>全月</option>
@@ -91,9 +93,8 @@ function Main({ onLogout }: { onLogout: () => void }) {
               <option value={-1}>区分未設定</option>
             </select>
           )}
-          <span className="sp" />
           {tab === 'list' && (
-            <button className="pri" onClick={() => setEditing({
+            <button className="pri fab" onClick={() => setEditing({
               code: null, name: '', target_year: null, target_month: null, kind: null, amount: 0, unit_price: 0,
               qty: 100, start_date: null, end_date: null, rate_set_id: null, checked: 0, note: null, group_id: grp > 0 ? grp : null,
             })}>＋ 取引</button>
