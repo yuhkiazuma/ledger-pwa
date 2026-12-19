@@ -44,7 +44,12 @@ const url = (c: GhConfig) => `https://api.github.com/repos/${c.repo}/contents/${
 export async function ghGet(c: GhConfig): Promise<{ text: string; sha: string } | null> {
   // no-store: PUT 直後に古い応答（ブラウザ HTTP キャッシュ）を読まないため
   const r = await fetch(`${url(c)}?t=${Date.now()}`, { headers: headers(c), cache: 'no-store' })
-  if (r.status === 404) return null
+  if (r.status === 404) {
+    // fine-grained トークンは、権限のないリポジトリも 404 で返す。リポジトリ自体が見えるか確認してから「ファイルなし」と判断する。
+    const repo = await fetch(`https://api.github.com/repos/${c.repo}`, { headers: headers(c), cache: 'no-store' })
+    if (!repo.ok) throw new AuthError(`リポジトリ ${c.repo} にアクセスできません。名前とトークンの対象リポジトリ（Contents: Read and write）を確認してください`)
+    return null
+  }
   if (r.status === 401 || r.status === 403) throw new AuthError(`GitHub 認証エラー (${r.status})`)
   if (!r.ok) throw new Error(`GitHub 読込失敗 (${r.status})`)
   const j = (await r.json()) as { content?: string; sha: string; encoding?: string }
@@ -58,7 +63,7 @@ export async function ghPut(c: GhConfig, text: string, sha: string | null, messa
     headers: { ...headers(c), 'content-type': 'application/json' },
     body: JSON.stringify({ message, content: b64encode(text), ...(sha ? { sha } : {}) }),
   })
-  if (r.status === 401 || r.status === 403) throw new AuthError(`GitHub 認証エラー (${r.status})`)
+  if (r.status === 401 || r.status === 403 || r.status === 404) throw new AuthError(`GitHub 書込エラー (${r.status})。トークンの対象リポジトリと権限（Contents: Read and write）を確認してください`)
   if (r.status === 409 || r.status === 422) throw new ConflictError('他の端末で更新されています')
   if (!r.ok) throw new Error(`GitHub 保存失敗 (${r.status})`)
   return ((await r.json()) as { content: { sha: string } }).content.sha

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // 偽の GitHub Contents API（sha 検証つき）
-function installFakeGitHub(initial: string | null) {
+function installFakeGitHub(initial: string | null, repoVisible = true) {
   let text = initial
   let sha = initial ? 'sha0' : null
   let n = 0
@@ -10,6 +10,7 @@ function installFakeGitHub(initial: string | null) {
   vi.stubGlobal('fetch', vi.fn(async (_u: string, init?: RequestInit) => {
     const res = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
     if (!init?.method || init.method === 'GET') {
+      if (!String(_u).includes('/contents/')) return res(repoVisible ? 200 : 404, {})
       if (text === null) return res(404, {})
       return res(200, { sha, content: Buffer.from(text, 'utf8').toString('base64'), encoding: 'base64' })
     }
@@ -24,8 +25,8 @@ function installFakeGitHub(initial: string | null) {
 
 beforeEach(() => { vi.resetModules() })
 
-async function boot(initial: string | null) {
-  const gh = installFakeGitHub(initial)
+async function boot(initial: string | null, repoVisible = true) {
+  const gh = installFakeGitHub(initial, repoVisible)
   const { setConfig } = await import('./github')
   setConfig({ token: 't', repo: 'o/r', path: 'store/store.json' })
   const { api } = await import('./api')
@@ -47,6 +48,11 @@ describe('GitHub store', () => {
     expect(saved.trades[0].name).toBe('テスト項目')
     expect((await api.trades(2025)).length).toBe(1)
     expect((await api.trades(2030)).length).toBe(0)
+  })
+  it('リポジトリが見えない（権限不足）場合は認証エラーで止まり、ファイルを作らない', async () => {
+    const { gh, api } = await boot(null, false)
+    await expect(api.groups()).rejects.toThrow('アクセスできません')
+    expect(gh.getText()).toBeNull()
   })
   it('使用中の区分・セットは削除できない', async () => {
     const { api } = await boot(null)
