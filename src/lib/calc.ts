@@ -135,3 +135,38 @@ export function pickPlan<T extends DatedPlan>(plans: T[], groupId: number | null
     .sort((a, b) => (b.valid_from ?? '').localeCompare(a.valid_from ?? ''))
   return ok[0] ?? null
 }
+
+export const nextBusinessDay = (date: string, holidays: ReadonlySet<string>) => workday(date, 1, holidays)
+
+export interface PresetGroup {
+  id: number
+  name: string
+  set_ids?: number[]
+}
+export interface PresetSet {
+  id: number
+  label: string
+  short?: string
+  archived?: boolean
+}
+export interface Preset {
+  key: string
+  group_id: number | null
+  rate_set_id: number
+  label: string
+}
+
+// 入力画面の「ワンタップ選択肢」。区分 × 料率セットの組み合わせ（1つの区分に複数の料率があるときだけ料率名を付ける）。
+export function buildPresets(groups: PresetGroup[], sets: PresetSet[]): Preset[] {
+  const active = sets.filter((x) => !x.archived)
+  if (groups.length === 0) return active.map((x) => ({ key: `0:${x.id}`, group_id: null, rate_set_id: x.id, label: x.label }))
+  const out: Preset[] = []
+  for (const g of groups) {
+    const ids = (g.set_ids ?? active.map((x) => x.id)).filter((id) => active.some((x) => x.id === id))
+    for (const id of ids) {
+      const st = active.find((x) => x.id === id)!
+      out.push({ key: `${g.id}:${id}`, group_id: g.id, rate_set_id: id, label: ids.length > 1 ? `${g.name} ${st.short ?? st.label}` : g.name })
+    }
+  }
+  return out
+}

@@ -1,85 +1,112 @@
 import { useState } from 'react'
 import { api, type Group, type Holiday, type Plan } from '../api'
 
-const blank: Partial<Plan> = { label: '', rate_a: 0.039, divisor: 1, rate_b: 0, valid_from: null, valid_to: null, group_id: null }
-const blankGrp: Partial<Group> = { name: '', provider: '', note: '', attr: '' }
+const pctText = (v: number) => String(+(v * 100).toFixed(4))
+const toRate = (s: string) => Math.round((parseFloat(s) || 0) * 10000) / 1000000 // % → 小数（6桁）
+
+function RateCard({ plan, onSave }: { plan: Plan; onSave: (p: Plan) => Promise<void> }) {
+  const [a, setA] = useState(pctText(plan.rate_a))
+  const [b, setB] = useState(pctText(plan.rate_b))
+  const dirty = toRate(a) !== plan.rate_a || toRate(b) !== plan.rate_b
+  return (
+    <div className="card">
+      <div className="row"><b>{plan.label}</b></div>
+      <div className="rate" style={{ marginTop: 8 }}>
+        <label className="lab">貸株料率（年）<span style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          <input inputMode="decimal" value={a} onChange={(e) => setA(e.target.value)} style={{ width: '100%', textAlign: 'right' }} />%</span></label>
+        <label className="lab">買付金利（年）<span style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          <input inputMode="decimal" value={b} onChange={(e) => setB(e.target.value)} style={{ width: '100%', textAlign: 'right' }} />%</span></label>
+      </div>
+      {dirty && (
+        <div className="bar" style={{ marginTop: 8, marginBottom: 0 }}>
+          <span className="mut">変更は以降の取引から。過去の取引は旧料率のまま</span><span className="sp" />
+          <button className="pri" onClick={() => onSave({ ...plan, rate_a: toRate(a), rate_b: toRate(b) })}>保存</button>
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function Settings({ plans, holidays, groups, reload, onLogout }: { plans: Plan[]; holidays: Holiday[]; groups: Group[]; reload: () => Promise<void>; onLogout: () => void }) {
-  const [p, setP] = useState<Partial<Plan>>(blank)
-  const [a, setA] = useState<Partial<Group>>(blankGrp)
+  const [g, setG] = useState<Partial<Group>>({ name: '', provider: '', attr: '' })
   const [hd, setHd] = useState('')
   const [hn, setHn] = useState('休業日')
   const [err, setErr] = useState('')
   const wrap = async (f: () => Promise<unknown>) => {
     try { await f(); setErr(''); await reload() } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
   }
+  const active = plans.filter((x) => !x.archived)
+  const old = plans.filter((x) => x.archived)
+  const toggleSet = (grp: Group, id: number) => {
+    const cur = grp.set_ids ?? active.map((x) => x.id)
+    const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
+    return wrap(() => api.saveGroup({ ...grp, set_ids: next }))
+  }
 
   return (
     <>
       {err && <div className="warn">{err}</div>}
-      <h2>区分</h2>
-      <p className="mut">区分 = 属性 × 提供元（例: Y A、E B）。属性ごとに利益表で集計します。区分ごとの率を下の料率セットで持ちます。</p>
-      {groups.map((x) => (
-        <div className="card row" key={x.id}>
-          <span onClick={() => setA(x)} style={{ cursor: 'pointer' }}><b>{x.name}</b> <span className="mut">{x.attr ? `属性 ${x.attr} / ` : ''}{x.provider}</span></span>
-          <button className="dng" onClick={() => confirm(`${x.name} を削除しますか？`) && wrap(() => api.deleteGroup(x.id))}>削除</button>
-        </div>
-      ))}
-      <div className="card form">
-        <label>属性（Y / E など）<input value={a.attr ?? ''} onChange={(e) => setA({ ...a, attr: e.target.value })} /></label>
-        <label>区分名（例: Y A）<input value={a.name ?? ''} onChange={(e) => setA({ ...a, name: e.target.value })} /></label>
-        <label className="full">提供元<input value={a.provider ?? ''} onChange={(e) => setA({ ...a, provider: e.target.value })} /></label>
-        <span className="full" style={{ display: 'flex', gap: 8 }}>
-          <button className="pri" disabled={!a.name} onClick={() => wrap(async () => { await api.saveGroup(a); setA(blankGrp) })}>{a.id ? '更新' : '追加'}</button>
-          {a.id && <button onClick={() => setA(blankGrp)}>新規入力に戻す</button>}
-        </span>
-      </div>
+      <h2>料率</h2>
+      {active.map((x) => <RateCard key={x.id} plan={x} onSave={(p) => wrap(() => api.savePlan(p))} />)}
+      {active.length === 0 && <p className="mut">料率がありません。</p>}
 
-      <h2>料率セット</h2>
-      <p className="mut">料率が改定されたら、旧セットの「終了日」を入れ、新しいセットを「開始日」付きで追加してください。取引入力時は区分と開始日から有効なセットが自動で選ばれます。</p>
-      {plans.map((x) => (
-        <div className="card row" key={x.id}>
-          <span onClick={() => setP(x)} style={{ cursor: 'pointer' }}>
-            <b>{x.label}</b> <span className="mut">{groups.find((a) => a.id === x.group_id)?.name ?? '区分未設定'}</span><br />
-            <span className="mut">率A {(x.rate_a * 100).toFixed(2)}%{x.divisor !== 1 && ` ÷${x.divisor}`} / 率B {(x.rate_b * 100).toFixed(2)}%{(x.valid_from || x.valid_to) && ` / ${x.valid_from ?? '〜'}〜${x.valid_to ?? ''}`}</span>
-          </span>
-          <button className="dng" onClick={() => confirm(`${x.label} を削除しますか？`) && wrap(() => api.deletePlan(x.id))}>削除</button>
-        </div>
-      ))}
-      <div className="card form">
-        <label className="full">名称（例: 標準）<input value={p.label ?? ''} onChange={(e) => setP({ ...p, label: e.target.value })} /></label>
-        <label>年率A（0.039 = 3.9%）<input inputMode="decimal" value={p.rate_a ?? ''} onChange={(e) => setP({ ...p, rate_a: Number(e.target.value) })} /></label>
-        <label>除数（3 など）<input inputMode="decimal" value={p.divisor ?? ''} onChange={(e) => setP({ ...p, divisor: Number(e.target.value) })} /></label>
-        <label>年率B<input inputMode="decimal" value={p.rate_b ?? ''} onChange={(e) => setP({ ...p, rate_b: Number(e.target.value) })} /></label>
-        <label>区分
-          <select value={p.group_id ?? ''} onChange={(e) => setP({ ...p, group_id: e.target.value ? +e.target.value : null })}>
-            <option value="">未設定</option>
-            {groups.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </label>
-        <label>適用開始日<input type="date" value={p.valid_from ?? ''} onChange={(e) => setP({ ...p, valid_from: e.target.value || null })} /></label>
-        <label>適用終了日<input type="date" value={p.valid_to ?? ''} onChange={(e) => setP({ ...p, valid_to: e.target.value || null })} /></label>
-        <span className="full" style={{ display: 'flex', gap: 8 }}>
-          <button className="pri" disabled={!p.label} onClick={() => wrap(async () => { await api.savePlan(p); setP(blank) })}>{p.id ? '更新' : '追加'}</button>
-          {p.id && <button onClick={() => setP(blank)}>新規入力に戻す</button>}
-        </span>
-      </div>
-
-      <h2>休業日</h2>
-      <p className="mut">起点・終点の営業日計算に使います。年初に翌年分を追加してください（公式カレンダーで確認）。</p>
-      <div className="card bar">
-        <input type="date" value={hd} onChange={(e) => setHd(e.target.value)} />
-        <input value={hn} onChange={(e) => setHn(e.target.value)} style={{ width: 120 }} />
-        <button className="pri" disabled={!hd} onClick={() => wrap(async () => { await api.addHoliday({ date: hd, name: hn }); setHd('') })}>追加</button>
-      </div>
-      <div className="card" style={{ maxHeight: 260, overflow: 'auto' }}>
-        {holidays.slice().reverse().map((h) => (
-          <div className="row" key={h.date}>
-            <span>{h.date} <span className="mut">{h.name}</span></span>
-            <button className="dng" onClick={() => wrap(() => api.deleteHoliday(h.date))}>×</button>
+      <details>
+        <summary>区分（{groups.length}）</summary>
+        {groups.map((x) => (
+          <div className="card" key={x.id}>
+            <div className="row">
+              <span onClick={() => setG(x)} style={{ cursor: 'pointer' }}><b>{x.name}</b> <span className="mut">{x.attr ? `${x.attr} / ` : ''}{x.provider}</span></span>
+              <button className="dng" onClick={() => confirm(`${x.name} を削除しますか？`) && wrap(() => api.deleteGroup(x.id))}>削除</button>
+            </div>
+            <div className="chips" style={{ marginBottom: 0 }}>
+              {active.map((st) => {
+                const on = (x.set_ids ?? active.map((s2) => s2.id)).includes(st.id)
+                return <button key={st.id} className={`chip ${on ? 'on' : ''}`} style={{ padding: '6px 10px' }} onClick={() => toggleSet(x, st.id)}>{st.short ?? st.label}</button>
+              })}
+            </div>
           </div>
         ))}
-      </div>
+        <div className="card form">
+          <label>区分名<input value={g.name ?? ''} onChange={(e) => setG({ ...g, name: e.target.value })} /></label>
+          <label>属性（Y / E など）<input value={g.attr ?? ''} onChange={(e) => setG({ ...g, attr: e.target.value })} /></label>
+          <label className="full">提供元<input value={g.provider ?? ''} onChange={(e) => setG({ ...g, provider: e.target.value })} /></label>
+          <span className="full" style={{ display: 'flex', gap: 8 }}>
+            <button className="pri" disabled={!g.name} onClick={() => wrap(async () => { await api.saveGroup(g); setG({ name: '', provider: '', attr: '' }) })}>{g.id ? '更新' : '追加'}</button>
+            {g.id && <button onClick={() => setG({ name: '', provider: '', attr: '' })}>新規入力に戻す</button>}
+          </span>
+        </div>
+      </details>
+
+      <details>
+        <summary>休業日（{holidays.length}）</summary>
+        <p className="mut">起点・終点の営業日計算に使います。年初に翌年分を追加してください。</p>
+        <div className="card bar">
+          <input type="date" value={hd} onChange={(e) => setHd(e.target.value)} />
+          <input value={hn} onChange={(e) => setHn(e.target.value)} style={{ width: 120 }} />
+          <button className="pri" disabled={!hd} onClick={() => wrap(async () => { await api.addHoliday({ date: hd, name: hn }); setHd('') })}>追加</button>
+        </div>
+        <div className="card" style={{ maxHeight: 260, overflow: 'auto' }}>
+          {holidays.slice().reverse().map((h) => (
+            <div className="row" key={h.date}>
+              <span>{h.date} <span className="mut">{h.name}</span></span>
+              <button className="dng" onClick={() => wrap(() => api.deleteHoliday(h.date))}>×</button>
+            </div>
+          ))}
+        </div>
+      </details>
+
+      {old.length > 0 && (
+        <details>
+          <summary>旧料率（過去の取引用・{old.length}）</summary>
+          {old.map((x) => (
+            <div className="card row" key={x.id}>
+              <b>{x.label}</b>
+              <span className="mut">率A {pctText(x.rate_a)}%{x.divisor !== 1 && ` ÷${x.divisor}`} / 率B {pctText(x.rate_b)}%</span>
+            </div>
+          ))}
+        </details>
+      )}
+
       <p><button onClick={() => wrap(() => api.refresh())}>GitHub から再読込</button></p>
       <p><button onClick={onLogout}>切断（端末のトークンを削除）</button></p>
     </>

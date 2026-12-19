@@ -37,6 +37,7 @@ function Main({ onLogout }: { onLogout: () => void }) {
   const [year, setYear] = useState(new Date().getFullYear())
   const [trades, setTrades] = useState<Trade[]>([])
   const [plans, setPlans] = useState<Plan[]>([])
+  const [all, setAll] = useState<Trade[]>([])
   const [holidays, setHolidays] = useState<Holiday[]>([])
   const [groups, setGroups] = useState<Group[]>([])
   const [grp, setAcct] = useState(0)
@@ -46,8 +47,8 @@ function Main({ onLogout }: { onLogout: () => void }) {
 
   const load = useCallback(async () => {
     try {
-      const [t, p, h, a] = await Promise.all([api.trades(year), api.plans(), api.holidays(), api.groups()])
-      setTrades(t); setPlans(p); setHolidays(h); setGroups(a); setErr('')
+      const [t, p, h, a, al] = await Promise.all([api.trades(year), api.plans(), api.holidays(), api.groups(), api.trades()])
+      setAll(al); setTrades(t); setPlans(p); setHolidays(h); setGroups(a); setErr('')
     } catch (e) {
       if (e instanceof AuthError) return onLogout()
       setErr(String(e instanceof Error ? e.message : e))
@@ -93,7 +94,7 @@ function Main({ onLogout }: { onLogout: () => void }) {
           <span className="sp" />
           {tab === 'list' && (
             <button className="pri" onClick={() => setEditing({
-              code: null, name: '', target_year: year, target_month: null, kind: null, amount: 0, unit_price: 0,
+              code: null, name: '', target_year: null, target_month: null, kind: null, amount: 0, unit_price: 0,
               qty: 100, start_date: null, end_date: null, rate_set_id: null, checked: 0, note: null, group_id: grp > 0 ? grp : null,
             })}>＋ 取引</button>
           )}
@@ -101,14 +102,14 @@ function Main({ onLogout }: { onLogout: () => void }) {
 
         {tab === 'list' && (
           <>
-            {plans.length === 0 && <div className="warn">料率セットが未登録です。設定タブで追加するとコストが計算されます。</div>}
+            {plans.every((p) => p.archived) && <div className="warn">料率が未登録です。</div>}
             {sum && (
               <div className="card row">
                 <span className="mut">{sum.count}件 / 金額 {yen(sum.amt)}</span>
                 <span>実利益 <b>{yen(sum.profit)}</b> <span className="mut">({pct(sum.rate)})</span></span>
               </div>
             )}
-            {shown.map(({ t, c, group_id }) => <TradeCard key={t.id} t={t} c={c} group={groups.find((a) => a.id === group_id)?.name ?? null} onEdit={() => setEditing(t)} onChecked={async (v) => { try { await api.setChecked(t.id, v) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } await load() }} />)}
+            {shown.map(({ t, c, group_id }) => <TradeCard key={t.id} t={t} c={c} group={groups.find((a) => a.id === group_id)?.name ?? null} rate={planMap.get(t.rate_set_id ?? -1)?.short ?? null} onEdit={() => setEditing(t)} onChecked={async (v) => { try { await api.setChecked(t.id, v) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } await load() }} />)}
             {shown.length === 0 && <p className="mut">該当する取引はありません。</p>}
           </>
         )}
@@ -127,6 +128,7 @@ function Main({ onLogout }: { onLogout: () => void }) {
           initial={editing}
           plans={plans}
           groups={groups}
+          history={all}
           holidays={hset}
           onClose={() => setEditing(null)}
           onSave={async (d) => { await api.saveTrade(d); setEditing(null); await load() }}
@@ -137,19 +139,19 @@ function Main({ onLogout }: { onLogout: () => void }) {
   )
 }
 
-function TradeCard({ t, c, group, onEdit, onChecked }: { t: Trade; c: TradeCalc; group: string | null; onEdit: () => void; onChecked: (v: boolean) => void }) {
+function TradeCard({ t, c, group, rate, onEdit, onChecked }: { t: Trade; c: TradeCalc; group: string | null; rate: string | null; onEdit: () => void; onChecked: (v: boolean) => void }) {
   return (
     <div className="card">
       <div className="row" onClick={onEdit} style={{ cursor: 'pointer' }}>
-        <b>{t.name}</b>
-        <span className={c.profit !== null && c.profit <= 0 ? 'neg' : ''}>{c.profit === null ? '—' : `${yen(c.profit)}円`}</span>
+        <span><b>{t.name}</b>{rate && <span className="tag">{rate}</span>}</span>
+        <b className={c.profit !== null && c.profit <= 0 ? 'neg' : ''}>{c.profit === null ? '—' : `${yen(c.profit)}円`}</b>
       </div>
       <div className="row mut" onClick={onEdit} style={{ cursor: 'pointer' }}>
-        <span>{t.target_year ?? '?'}/{t.target_month ?? '?'} {t.kind ?? ''} {yen(t.amount)}円 · {group ?? '区分未設定'}</span>
+        <span>{group ?? '区分未設定'} · 金額 {yen(t.amount)}円</span>
         <span>{pct(c.profit_rate)}</span>
       </div>
       <div className="row mut">
-        <span>{t.start_date ?? '未'} → {t.end_date ?? '未'}{c.days !== null && `（${c.days}日・コスト${yen(c.cost)}）`}</span>
+        <span>{t.start_date?.slice(5) ?? '未'} → {t.end_date?.slice(5) ?? '未'}{c.days !== null && ` · ${c.days}日 · コスト${yen(c.cost)}`}</span>
         <label><input type="checkbox" checked={!!t.checked} onChange={(e) => onChecked(e.target.checked)} /> 確認</label>
       </div>
     </div>

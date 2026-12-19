@@ -1,88 +1,160 @@
 import { useMemo, useState } from 'react'
-import type { Group, Plan, TradeDraft } from '../api'
-import { calcTrade, pickPlan } from '../lib/calc'
+import type { Group, Plan, Trade, TradeDraft } from '../api'
+import { buildPresets, calcTrade, nextBusinessDay, type Preset } from '../lib/calc'
 import { pct, yen } from '../App'
 
 interface Props {
   initial: TradeDraft
   plans: Plan[]
   groups: Group[]
+  history: Trade[] // 過去の取引（名称の候補と前回値の自動入力に使う）
   holidays: ReadonlySet<string>
   onClose: () => void
   onSave: (d: TradeDraft) => Promise<void>
   onDelete?: () => Promise<void>
 }
 
-export function TradeForm({ initial, plans, groups, holidays, onClose, onSave, onDelete }: Props) {
-  const [d, setD] = useState<TradeDraft>(initial)
+const LAST_KEY = 'lg_last_preset'
+const today = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const QTY = [100, 200, 300, 500]
+
+export function TradeForm({ initial, plans, groups, history, holidays, onClose, onSave, onDelete }: Props) {
+  const isNew = !initial.id
+  const presets = useMemo(() => {
+    const p = buildPresets(groups, plans)
+    // 編集中の取引が旧料率を使っている場合は、その組み合わせも選択肢に加える
+    if (initial.rate_set_id && !p.some((x) => x.rate_set_id === initial.rate_set_id && x.group_id === initial.group_id)) {
+      const st = plans.find((x) => x.id === initial.rate_set_id)
+      const g = groups.find((x) => x.id === initial.group_id)
+      if (st) p.push({ key: 'cur', group_id: initial.group_id, rate_set_id: st.id, label: `${g?.name ?? ''} ${st.label}`.trim() })
+    }
+    return p
+  }, [groups, plans, initial])
+
+  const [d, setD] = useState<TradeDraft>(() => {
+    if (!isNew) return initial
+    const last = localStorage.getItem(LAST_KEY)
+    const pick = presets.find((x) => x.key === last) ?? presets[0]
+    const start = today()
+    return {
+      ...initial,
+      start_date: start,
+      end_date: nextBusinessDay(start, holidays),
+      rate_set_id: pick?.rate_set_id ?? null,
+      group_id: pick?.group_id ?? null,
+    }
+  })
+  const [endTouched, setEndTouched] = useState(!isNew)
+  const [more, setMore] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+
   const set = <K extends keyof TradeDraft>(k: K, v: TradeDraft[K]) => setD((p) => ({ ...p, [k]: v }))
-  // 区分・開始日が変わったら、その日に有効な料率セットを自動選択（手動で変更も可）
-  const setAuto = (patch: Partial<TradeDraft>) =>
-    setD((p) => {
-      const next = { ...p, ...patch }
-      const picked = pickPlan(plans, next.group_id, next.start_date)
-      return picked ? { ...next, rate_set_id: picked.id } : next
-    })
-  const planOptions = plans.filter((p) => !d.group_id || p.group_id === d.group_id || p.group_id === null)
-  const n = (s: string) => (s === '' ? 0 : Number(s))
+  const n = (s: string) => Number(s.replace(/[^\d]/g, '')) || 0
   const plan = plans.find((p) => p.id === d.rate_set_id) ?? null
   const c = useMemo(() => calcTrade(d, plan, holidays), [d, plan, holidays])
+  const selected = presets.find((p) => p.rate_set_id === d.rate_set_id && p.group_id === d.group_id)
+
+  const names = useMemo(() => [...new Set(history.map((t) => t.name))], [history])
+  const prev = useMemo(() => history.filter((t) => t.name === d.name).sort((a, b) => (b.start_date ?? '').localeCompare(a.start_date ?? ''))[0], [history, d.name])
+
+  function pickPreset(p: Preset) {
+    setD((x) => ({ ...x, rate_set_id: p.rate_set_id, group_id: p.group_id }))
+    localStorage.setItem(LAST_KEY, p.key)
+  }
+  function onName(v: string) {
+    setD((x) => {
+      const hit = isNew && x.name !== v ? history.filter((t) => t.name === v).sort((a, b) => (b.start_date ?? '').localeCompare(a.start_date ?? ''))[0] : undefined
+      // 既知の銘柄は、前回の金額・数量・種別を引き継ぐ（単価は日々変わるので引き継がない）
+      return hit ? { ...x, name: v, amount: hit.amount, qty: hit.qty, kind: hit.kind } : { ...x, name: v }
+    })
+  }
+  function onStart(v: string) {
+    setD((x) => ({ ...x, start_date: v || null, end_date: !endTouched && v ? nextBusinessDay(v, holidays) : x.end_date }))
+  }
+
+  const ready = !!d.name && d.amount > 0 && d.unit_price > 0 && d.qty > 0 && !!d.start_date && !!d.end_date && !!plan
   const reversed = d.start_date && d.end_date && d.end_date < d.start_date
 
-  async function run(f: () => Promise<void>) {
+  async function save() {
     setBusy(true); setErr('')
-    try { await f() } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+    try {
+      const base = d.start_date ?? today()
+      await onSave({
+        ...d,
+        target_year: d.target_year ?? +base.slice(0, 4),
+        target_month: d.target_month ?? +base.slice(5, 7),
+      })
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e)); setBusy(false)
+    }
   }
 
   return (
     <div className="sheet" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()}>
-        <h2>{d.id ? '取引を編集' : '取引を追加'}</h2>
-        <div className="form">
-          <label className="full">名称<input value={d.name} onChange={(e) => set('name', e.target.value)} /></label>
-          <label>コード<input inputMode="numeric" value={d.code ?? ''} onChange={(e) => set('code', e.target.value || null)} /></label>
-          <label>内容<input value={d.kind ?? ''} onChange={(e) => set('kind', e.target.value || null)} /></label>
-          <label>対象年<input inputMode="numeric" value={d.target_year ?? ''} onChange={(e) => set('target_year', n(e.target.value) || null)} /></label>
-          <label>対象月<input inputMode="numeric" value={d.target_month ?? ''} onChange={(e) => set('target_month', n(e.target.value) || null)} /></label>
-          <label>金額（円）<input inputMode="numeric" value={d.amount || ''} onChange={(e) => set('amount', n(e.target.value))} /></label>
-          <label>単価（円）<input inputMode="numeric" value={d.unit_price || ''} onChange={(e) => set('unit_price', n(e.target.value))} /></label>
-          <label>数量<input inputMode="numeric" value={d.qty || ''} onChange={(e) => set('qty', n(e.target.value))} /></label>
-          <label>区分
-            <select value={d.group_id ?? ''} onChange={(e) => setAuto({ group_id: e.target.value ? +e.target.value : null })}>
-              <option value="">未設定</option>
-              {groups.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-          </label>
-          <label>料率セット
-            <select value={d.rate_set_id ?? ''} onChange={(e) => set('rate_set_id', e.target.value ? +e.target.value : null)}>
-              <option value="">未選択</option>
-              {planOptions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-            </select>
-          </label>
-          <label>開始日<input type="date" value={d.start_date ?? ''} onChange={(e) => setAuto({ start_date: e.target.value || null })} /></label>
-          <label>終了日<input type="date" value={d.end_date ?? ''} onChange={(e) => set('end_date', e.target.value || null)} /></label>
-          <label className="full">備考<input value={d.note ?? ''} onChange={(e) => set('note', e.target.value || null)} /></label>
-          <label className="full" style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <input type="checkbox" checked={!!d.checked} onChange={(e) => set('checked', e.target.checked ? 1 : 0)} /> 確認済み
-          </label>
+        <div className="bar" style={{ marginBottom: 6 }}>
+          <b>{isNew ? '取引を追加' : '取引を編集'}</b><span className="sp" />
+          <button onClick={onClose}>閉じる</button>
         </div>
 
-        <div className="preview" style={{ marginTop: 10 }}>
-          {reversed && <div className="neg">終了日が開始日より前です</div>}
-          {c.days === null ? '開始日・終了日・料率セットを入れると計算します' : (
-            <>起点 {c.from_date} → 終点 {c.to_date}（{c.days}日）<br />
-              率A {yen(c.fee_a)} + 率B {yen(c.fee_b)} = コスト {yen(c.cost)}円<br />
-              <b>利益 {yen(c.profit)}円（{pct(c.profit_rate)}）</b></>
+        <div className="chips">
+          {presets.map((p) => (
+            <button key={p.key} className={`chip ${selected?.key === p.key || (selected === undefined && false) ? 'on' : ''}`} onClick={() => pickPreset(p)}>{p.label}</button>
+          ))}
+        </div>
+
+        <div className="form">
+          <label className="full">名称
+            <input list="names" value={d.name} onChange={(e) => onName(e.target.value)} autoFocus={isNew} placeholder="例: ○○食品" />
+            <datalist id="names">{names.map((x) => <option key={x} value={x} />)}</datalist>
+          </label>
+          <label>金額（円）<input inputMode="numeric" value={d.amount || ''} onChange={(e) => set('amount', n(e.target.value))} placeholder="3000" /></label>
+          <label>単価（円）<input inputMode="numeric" value={d.unit_price || ''} onChange={(e) => set('unit_price', n(e.target.value))} placeholder={prev ? String(prev.unit_price) : '319'} /></label>
+          <div className="full">
+            <div className="lab">数量</div>
+            <div className="chips">
+              {QTY.map((q) => <button key={q} className={`chip ${d.qty === q ? 'on' : ''}`} onClick={() => set('qty', q)}>{q}</button>)}
+              <input className="qty" inputMode="numeric" value={d.qty || ''} onChange={(e) => set('qty', n(e.target.value))} />
+            </div>
+          </div>
+          <label>開始日<input type="date" value={d.start_date ?? ''} onChange={(e) => onStart(e.target.value)} /></label>
+          <label>終了日<input type="date" value={d.end_date ?? ''} onChange={(e) => { setEndTouched(true); set('end_date', e.target.value || null) }} /></label>
+        </div>
+
+        <div className={`result ${c.profit !== null && c.profit <= 0 ? 'bad' : ''}`}>
+          {reversed ? <span className="neg">終了日が開始日より前です</span> : c.cost === null ? (
+            <span className="mut">{ready ? '' : '名称・金額・単価を入れると利益が出ます'}</span>
+          ) : (
+            <>
+              <div className="big">{yen(c.profit)}<small>円</small> <span className="mut">{pct(c.profit_rate)}</span></div>
+              <div className="mut">コスト {yen(c.cost)}円 ・ {c.days}日（{c.from_date} → {c.to_date}）</div>
+            </>
           )}
         </div>
+
+        <details open={more} onToggle={(e) => setMore((e.target as HTMLDetailsElement).open)}>
+          <summary>詳細</summary>
+          <div className="form" style={{ marginTop: 8 }}>
+            <label>対象年<input inputMode="numeric" value={d.target_year ?? ''} placeholder="自動" onChange={(e) => set('target_year', n(e.target.value) || null)} /></label>
+            <label>対象月<input inputMode="numeric" value={d.target_month ?? ''} placeholder="自動" onChange={(e) => set('target_month', n(e.target.value) || null)} /></label>
+            <label>種別<input value={d.kind ?? ''} onChange={(e) => set('kind', e.target.value || null)} /></label>
+            <label>コード<input inputMode="numeric" value={d.code ?? ''} onChange={(e) => set('code', e.target.value || null)} /></label>
+            <label className="full">備考<input value={d.note ?? ''} onChange={(e) => set('note', e.target.value || null)} /></label>
+            <label className="full" style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <input type="checkbox" checked={!!d.checked} onChange={(e) => set('checked', e.target.checked ? 1 : 0)} /> 確認済み
+            </label>
+          </div>
+        </details>
+
         {err && <p className="neg">{err}</p>}
-        <div className="bar" style={{ marginTop: 10 }}>
-          {onDelete && <button className="dng" disabled={busy} onClick={() => confirm('削除しますか？') && run(onDelete)}>削除</button>}
+        <div className="bar savebar">
+          {onDelete && <button className="dng" disabled={busy} onClick={() => confirm('削除しますか？') && onDelete()}>削除</button>}
           <span className="sp" />
-          <button onClick={onClose}>閉じる</button>
-          <button className="pri" disabled={busy || !d.name} onClick={() => run(() => onSave(d))}>保存</button>
+          <button className="pri big-btn" disabled={busy || !ready} onClick={save}>{busy ? '保存中…' : '保存'}</button>
         </div>
       </div>
     </div>

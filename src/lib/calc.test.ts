@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HOLIDAY_SEED } from './holidays-seed'
-import { businessDaysBefore, calcTrade, pickPlan, summarize, workday, type RatePlan } from './calc'
+import { buildPresets, businessDaysBefore, calcTrade, nextBusinessDay, pickPlan, summarize, workday, type RatePlan } from './calc'
 
 const hol = new Set(HOLIDAY_SEED.map(([d]) => d))
 const stdA: RatePlan = { id: 1, label: '標準A', rate_a: 0.039, divisor: 1, rate_b: 0 }
@@ -81,4 +81,23 @@ describe('pickPlan', () => {
   it('改定前', () => expect(pickPlan(ps, 1, '2025-03-31')?.id).toBe(1))
   it('別区分', () => expect(pickPlan(ps, 2, '2025-06-01')?.id).toBe(3))
   it('区分未指定は null', () => expect(pickPlan(ps, null, '2025-06-01')).toBeNull())
+})
+
+describe('nextBusinessDay / buildPresets', () => {
+  it('金曜の翌営業日は月曜', () => expect(nextBusinessDay('2025-03-28', hol)).toBe('2025-03-31'))
+  it('祝日をまたぐ', () => expect(nextBusinessDay('2025-05-02', hol)).toBe('2025-05-07'))
+  const sets = [
+    { id: 1, label: 'A 短期', short: '短期' },
+    { id: 2, label: 'A 無期限', short: '無期限' },
+    { id: 3, label: 'B', short: 'B' },
+    { id: 9, label: '旧', archived: true },
+  ]
+  it('複数料率の区分だけ料率名を付け、旧料率は出さない', () => {
+    const p = buildPresets([{ id: 1, name: 'Y A', set_ids: [1, 2] }, { id: 2, name: 'Y B', set_ids: [3, 9] }], sets)
+    expect(p.map((x) => x.label)).toEqual(['Y A 短期', 'Y A 無期限', 'Y B'])
+    expect(p[2]).toMatchObject({ group_id: 2, rate_set_id: 3 })
+  })
+  it('区分がなければ料率セットをそのまま出す', () => {
+    expect(buildPresets([], sets).map((x) => x.label)).toEqual(['A 短期', 'A 無期限', 'B'])
+  })
 })

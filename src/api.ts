@@ -21,6 +21,8 @@ export interface Trade {
 }
 export type TradeDraft = Omit<Trade, 'id'> & { id?: number }
 export interface Plan extends RatePlan {
+  short?: string
+  archived?: boolean
   valid_from: string | null
   valid_to: string | null
   group_id: number | null
@@ -31,6 +33,7 @@ export interface Group {
   provider: string | null
   note: string | null
   attr: string | null
+  set_ids?: number[]
 }
 export interface Holiday {
   date: string
@@ -75,20 +78,32 @@ export const api = {
   deleteTrade: (id: number) => mutate('trade: delete', (d) => { d.trades = d.trades.filter((x) => x.id !== id) }),
 
   plans: async (): Promise<Plan[]> => [...(await load()).rate_sets].sort((a, b) => a.id - b.id),
+  // 料率を変更したとき、その料率セットを使った過去の取引は旧料率のまま残す（旧料率として複製・退避し、取引を付け替える）。
   savePlan: (p: Partial<Plan>) => {
     const label = str(p.label)
     const div = num(p.divisor, 1)
-    if (!label || div <= 0) return Promise.reject(new Error('料率プランの入力が不正です'))
+    if (!label || div <= 0) return Promise.reject(new Error('料率の入力が不正です'))
     const v = {
       label, rate_a: num(p.rate_a), divisor: div, rate_b: num(p.rate_b),
       valid_from: date(p.valid_from), valid_to: date(p.valid_to), group_id: num(p.group_id, 0) || null,
     }
-    return mutate(`plan: ${label}`, (d) => {
-      if (p.id) {
-        const i = d.rate_sets.findIndex((x) => x.id === p.id)
-        if (i < 0) throw new Error('プランが見つかりません')
-        d.rate_sets[i] = { id: p.id, ...v }
-      } else d.rate_sets.push({ id: nextId(d.rate_sets), ...v })
+    const extra = { short: str(p.short) ?? undefined, archived: p.archived ? true : undefined }
+    return mutate(`rates: ${label}`, (d) => {
+      if (!p.id) {
+        d.rate_sets.push({ id: nextId(d.rate_sets), ...v, ...extra })
+        return
+      }
+      const i = d.rate_sets.findIndex((x) => x.id === p.id)
+      const old = d.rate_sets[i]
+      if (!old) throw new Error('料率が見つかりません')
+      const changed = old.rate_a !== v.rate_a || old.rate_b !== v.rate_b || old.divisor !== v.divisor
+      if (changed && d.trades.some((t) => t.rate_set_id === old.id)) {
+        const today = new Date().toISOString().slice(0, 10)
+        const keep = { ...old, id: nextId(d.rate_sets), label: `${old.label}（〜${today}）`, archived: true, valid_to: today }
+        d.rate_sets.push(keep)
+        for (const t of d.trades) if (t.rate_set_id === old.id) t.rate_set_id = keep.id
+      }
+      d.rate_sets[i] = { ...old, ...v, ...extra, id: old.id }
     })
   },
   deletePlan: (id: number) =>
@@ -101,12 +116,12 @@ export const api = {
   saveGroup: (a: Partial<Group>) => {
     const name = str(a.name)
     if (!name) return Promise.reject(new Error('区分名が必要です'))
-    const v = { name, provider: str(a.provider), note: str(a.note), attr: str(a.attr) }
+    const v = { name, provider: str(a.provider), note: str(a.note), attr: str(a.attr), set_ids: Array.isArray(a.set_ids) ? a.set_ids : undefined }
     return mutate(`group: ${name}`, (d) => {
       if (a.id) {
         const i = d.groups.findIndex((x) => x.id === a.id)
         if (i < 0) throw new Error('区分が見つかりません')
-        d.groups[i] = { id: a.id, ...v }
+        d.groups[i] = { ...d.groups[i]!, ...v, set_ids: v.set_ids ?? d.groups[i]!.set_ids, id: a.id }
       } else d.groups.push({ id: nextId(d.groups), ...v })
     })
   },
