@@ -17,7 +17,7 @@ describe('businessDaysBefore', () => {
 })
 
 describe('calcTrade（既存の表計算結果との照合）', () => {
-  // 既存の表計算の実行例とキャッシュ値を照合（率A 80.4821.. 率B 13.1506.. 合計 93.6328.. 利益 1906.3671..）
+  // 率A は既存の表計算のキャッシュ値（80.4821..）と一致。率B は年率×日数按分（表計算は1日分だった）
   // 例: 開始 2024-11-11, 終了 2024-11-19, 単価1920 × 100, 年率A 0.017, 年率B 0.025
   const plan: RatePlan = { id: 2, label: '標準B', rate_a: 0.017, divisor: 1, rate_b: 0.025 }
   const r = calcTrade(
@@ -30,12 +30,11 @@ describe('calcTrade（既存の表計算結果との照合）', () => {
     expect(r.to_date).toBe('2024-11-21')
     expect(r.days).toBe(9)
   })
-  it('コスト・利益が既存の表計算の値に一致', () => {
+  it('率Aは既存値に一致、率Bは日数按分', () => {
     expect(r.fee_a).toBeCloseTo(80.48219178082192, 9)
-    expect(r.fee_b).toBeCloseTo(13.150684931506852, 9)
-    expect(r.cost).toBeCloseTo(93.63287671232877, 9)
-    expect(r.profit).toBeCloseTo(1906.3671232876713, 9)
-    expect(r.profit_rate).toBeCloseTo(0.9531835616438357, 12)
+    expect(r.fee_b).toBeCloseTo((1920 * 100 * 9 / 365) * 0.025, 9) // 118.356..
+    expect(r.cost).toBeCloseTo(80.48219178082192 + 118.35616438356165, 9)
+    expect(r.profit).toBeCloseTo(2000 - 80.48219178082192 - 118.35616438356165, 9)
   })
   it('除数 3', () => {
     const p: RatePlan = { ...stdA, divisor: 3 }

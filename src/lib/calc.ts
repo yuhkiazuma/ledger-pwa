@@ -88,7 +88,8 @@ export function calcTrade(
   const days = diffDays(from_date, to_date) + 1
   const principal = t.unit_price * t.qty
   const fee_a = ((principal * days) / 365) * (plan.rate_a / plan.divisor)
-  const fee_b = (principal / 365) * plan.rate_b
+  // 率B（年率）も率Aと同じく保有日数分かける（元の表計算は1日分だったが、年率として日数按分に変更）
+  const fee_b = ((principal * days) / 365) * plan.rate_b
   const cost = fee_a + fee_b
   const profit = t.amount - cost
   const profit_rate = profit > 0 && t.amount > 0 ? profit / t.amount : null
