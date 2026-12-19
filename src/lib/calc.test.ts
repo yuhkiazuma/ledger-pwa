@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest'
+import { HOLIDAY_SEED } from './holidays-seed'
+import { businessDaysBefore, calcTrade, pickPlan, summarize, workday, type RatePlan } from './calc'
+
+const hol = new Set(HOLIDAY_SEED.map(([d]) => d))
+const stdA: RatePlan = { id: 1, label: '標準A', rate_a: 0.039, divisor: 1, rate_b: 0 }
+
+describe('workday', () => {
+  it('平日 +2 営業日', () => expect(workday('2024-11-11', 2, hol)).toBe('2024-11-13'))
+  it('週末をまたぐ', () => expect(workday('2024-11-14', 2, hol)).toBe('2024-11-18'))
+  it('祝日(文化の日振替 11/4)を飛ばす', () => expect(workday('2024-11-01', 2, hol)).toBe('2024-11-06'))
+  it('年末年始休業を飛ばす', () => expect(workday('2025-12-30', 2, hol)).toBe('2026-01-06'))
+})
+
+describe('businessDaysBefore', () => {
+  it('基準日の2営業日前', () => expect(businessDaysBefore('2025-03-31', 2, hol)).toBe('2025-03-27'))
+})
+
+describe('calcTrade（既存の表計算結果との照合）', () => {
+  // 既存の表計算の実行例とキャッシュ値を照合（率A 80.4821.. 率B 13.1506.. 合計 93.6328.. 利益 1906.3671..）
+  // 例: 開始 2024-11-11, 終了 2024-11-19, 単価1920 × 100, 年率A 0.017, 年率B 0.025
+  const plan: RatePlan = { id: 2, label: '標準B', rate_a: 0.017, divisor: 1, rate_b: 0.025 }
+  const r = calcTrade(
+    { amount: 2000, unit_price: 1920, qty: 100, start_date: '2024-11-11', end_date: '2024-11-19' },
+    plan,
+    hol,
+  )
+  it('日数', () => {
+    expect(r.from_date).toBe('2024-11-13')
+    expect(r.to_date).toBe('2024-11-21')
+    expect(r.days).toBe(9)
+  })
+  it('コスト・利益が既存の表計算の値に一致', () => {
+    expect(r.fee_a).toBeCloseTo(80.48219178082192, 9)
+    expect(r.fee_b).toBeCloseTo(13.150684931506852, 9)
+    expect(r.cost).toBeCloseTo(93.63287671232877, 9)
+    expect(r.profit).toBeCloseTo(1906.3671232876713, 9)
+    expect(r.profit_rate).toBeCloseTo(0.9531835616438357, 12)
+  })
+  it('除数 3', () => {
+    const p: RatePlan = { ...stdA, divisor: 3 }
+    const x = calcTrade(
+      { amount: 1000, unit_price: 3025, qty: 100, start_date: '2025-12-26', end_date: '2025-12-30' },
+      p, hol,
+    )
+    expect(x.fee_a).toBeCloseTo((3025 * 100 * x.days! / 365) * 0.039 / 3, 9)
+  })
+  it('利益<=0 は利益率 null', () => {
+    const x = calcTrade(
+      { amount: 10, unit_price: 5000, qty: 100, start_date: '2025-01-06', end_date: '2025-01-30' },
+      stdA, hol,
+    )
+    expect(x.profit).toBeLessThan(0)
+    expect(x.profit_rate).toBeNull()
+  })
+  it('日付未入力は全て null', () => {
+    const x = calcTrade({ amount: 1, unit_price: 1, qty: 1, start_date: null, end_date: null }, stdA, hol)
+    expect(x.cost).toBeNull()
+  })
+})
+
+describe('summarize', () => {
+  it('キー別に合算', () => {
+    const c = (fee: number, profit: number) => ({ from_date: '', to_date: '', days: 1, fee_a: fee, fee_b: 0, cost: fee, profit, profit_rate: 0.9 })
+    const s = summarize([
+      { key: '2026-01', amt: 1000, calc: c(50, 950) },
+      { key: '2026-01', amt: 2000, calc: c(100, 1900) },
+    ])
+    expect(s[0]).toMatchObject({ key: '2026-01', count: 2, amt: 3000, fee: 150, profit: 2850 })
+    expect(s[0]!.rate).toBeCloseTo(0.95)
+  })
+})
+
+describe('pickPlan', () => {
+  const ps = [
+    { id: 1, group_id: 1, valid_from: null, valid_to: '2025-03-31' },
+    { id: 2, group_id: 1, valid_from: '2025-04-01', valid_to: null },
+    { id: 3, group_id: 2, valid_from: null, valid_to: null },
+  ]
+  it('開始日に有効な改定後セット', () => expect(pickPlan(ps, 1, '2025-06-01')?.id).toBe(2))
+  it('改定前', () => expect(pickPlan(ps, 1, '2025-03-31')?.id).toBe(1))
+  it('別区分', () => expect(pickPlan(ps, 2, '2025-06-01')?.id).toBe(3))
+  it('区分未指定は null', () => expect(pickPlan(ps, null, '2025-06-01')).toBeNull())
+})

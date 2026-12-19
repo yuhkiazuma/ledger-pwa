@@ -1,0 +1,137 @@
+// 計算ロジック。UI・DB に依存しない純粋関数。
+// 式は既存の表計算の式に合わせる。
+
+export interface RatePlan {
+  id: number
+  label: string
+  rate_a: number
+  divisor: number
+  rate_b: number
+}
+
+export interface TradeInput {
+  amount: number // 金額（円）
+  unit_price: number // 単価
+  qty: number
+  start_date: string | null // YYYY-MM-DD
+  end_date: string | null
+}
+
+export interface TradeCalc {
+  from_date: string | null // 起点日
+  to_date: string | null // 終点日
+  days: number | null // 経過日数
+  fee_a: number | null
+  fee_b: number | null
+  cost: number | null
+  profit: number | null
+  profit_rate: number | null // 利益額 <= 0 のとき null（Excel の NA 相当）
+}
+
+const DAY_MS = 86_400_000
+
+// 日付はすべて UTC 0:00 に正規化して扱う（タイムゾーン差を避ける）。
+export function parseISO(s: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
+  if (!m) throw new Error(`invalid date: ${s}`)
+  return Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!)
+}
+
+export function formatISO(t: number): string {
+  return new Date(t).toISOString().slice(0, 10)
+}
+
+export function isBusinessDay(t: number, holidays: ReadonlySet<string>): boolean {
+  const dow = new Date(t).getUTCDay()
+  if (dow === 0 || dow === 6) return false
+  return !holidays.has(formatISO(t))
+}
+
+// Excel の WORKDAY(start, n, holidays) 相当（n >= 0）。start 自体は数えない。
+export function workday(start: string, n: number, holidays: ReadonlySet<string>): string {
+  let t = parseISO(start)
+  let left = n
+  while (left > 0) {
+    t += DAY_MS
+    if (isBusinessDay(t, holidays)) left--
+  }
+  return formatISO(t)
+}
+
+// 基準日の n 営業日前
+export function businessDaysBefore(date: string, n: number, holidays: ReadonlySet<string>): string {
+  let t = parseISO(date)
+  let left = n
+  while (left > 0) {
+    t -= DAY_MS
+    if (isBusinessDay(t, holidays)) left--
+  }
+  return formatISO(t)
+}
+
+export function diffDays(from: string, to: string): number {
+  return Math.round((parseISO(to) - parseISO(from)) / DAY_MS)
+}
+
+export function calcTrade(
+  t: TradeInput,
+  plan: RatePlan | null,
+  holidays: ReadonlySet<string>,
+): TradeCalc {
+  const empty: TradeCalc = {
+    from_date: null, to_date: null, days: null,
+    fee_a: null, fee_b: null, cost: null, profit: null, profit_rate: null,
+  }
+  if (!t.start_date || !t.end_date || !plan) return empty
+  const from_date = workday(t.start_date, 2, holidays)
+  const to_date = workday(t.end_date, 2, holidays)
+  const days = diffDays(from_date, to_date) + 1
+  const principal = t.unit_price * t.qty
+  const fee_a = ((principal * days) / 365) * (plan.rate_a / plan.divisor)
+  const fee_b = (principal / 365) * plan.rate_b
+  const cost = fee_a + fee_b
+  const profit = t.amount - cost
+  const profit_rate = profit > 0 && t.amount > 0 ? profit / t.amount : null
+  return { from_date, to_date, days, fee_a, fee_b, cost, profit, profit_rate }
+}
+
+export interface SummaryRow {
+  key: string
+  count: number
+  amt: number
+  fee: number
+  profit: number
+  rate: number | null // 利益効率 = 実利益 / 金額
+}
+
+export function summarize(rows: Array<{ key: string; amt: number; calc: TradeCalc }>): SummaryRow[] {
+  const map = new Map<string, SummaryRow>()
+  for (const r of rows) {
+    if (r.calc.cost === null) continue
+    const s = map.get(r.key) ?? { key: r.key, count: 0, amt: 0, fee: 0, profit: 0, rate: null }
+    s.count++
+    s.amt += r.amt
+    s.fee += r.calc.cost
+    s.profit += r.calc.profit ?? 0
+    map.set(r.key, s)
+  }
+  for (const s of map.values()) s.rate = s.profit > 0 && s.amt > 0 ? s.profit / s.amt : null
+  return [...map.values()].sort((a, b) => a.key.localeCompare(b.key))
+}
+
+export interface DatedPlan {
+  id: number
+  group_id: number | null
+  valid_from: string | null
+  valid_to: string | null
+}
+
+// 区分と開始日から適用すべき料率セットを選ぶ。期間が合うもののうち valid_from が新しいものを優先。
+export function pickPlan<T extends DatedPlan>(plans: T[], groupId: number | null, onDate: string | null): T | null {
+  if (!groupId || !onDate) return null
+  const ok = plans
+    .filter((p) => p.group_id === groupId)
+    .filter((p) => (!p.valid_from || p.valid_from <= onDate) && (!p.valid_to || onDate <= p.valid_to))
+    .sort((a, b) => (b.valid_from ?? '').localeCompare(a.valid_from ?? ''))
+  return ok[0] ?? null
+}
