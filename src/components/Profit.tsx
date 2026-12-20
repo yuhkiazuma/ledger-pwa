@@ -3,7 +3,7 @@ import type { Group, Trade } from '../api'
 import { FY_MONTHS, fyLabel, summarize, tradeYM, type TradeCalc } from '../lib/calc'
 import { pct, yen } from '../App'
 
-// rows は選択中の年度（10月始まり）の取引のみ。集計キーは対象年月。
+// rows は選択中の年度（10月始まり）の取引のみ。年度・月は開始日で決める。
 export function Profit({ rows, fy, groups }: { rows: Array<{ t: Trade; c: TradeCalc; group_id: number | null }>; fy: number; groups: Group[] }) {
   const monthly = useMemo(() => {
     const s = summarize(

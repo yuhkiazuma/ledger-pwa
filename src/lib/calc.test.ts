@@ -108,9 +108,11 @@ describe('年度（10月始まり）', () => {
     expect(fiscalYear(2026, 1)).toBe(2025)
     expect(fiscalYear(2026, 12)).toBe(2026)
   })
-  it('対象年月がなければ開始日で判定', () => {
+  it('開始日で判定（対象年月が食い違っても開始日を優先）', () => {
     expect(tradeFY({ target_year: null, target_month: null, start_date: '2026-03-27' })).toBe(2025)
-    expect(tradeFY({ target_year: 2026, target_month: 10, start_date: '2026-09-28' })).toBe(2026)
+    expect(tradeFY({ target_year: 2026, target_month: 10, start_date: '2026-09-28' })).toBe(2025)
+    expect(tradeFY({ target_year: 2025, target_month: 11, start_date: '2024-11-11' })).toBe(2024)
+    expect(tradeFY({ target_year: 2025, target_month: 11, start_date: null })).toBe(2025)
     expect(tradeFY({ target_year: null, target_month: null, start_date: null })).toBeNull()
   })
   it('ラベル', () => expect(fyLabel(2025)).toBe('2025年度（2025/10〜2026/9）'))
