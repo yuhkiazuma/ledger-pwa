@@ -117,7 +117,7 @@ function Main({ onLogout }: { onLogout: () => void }) {
             {plans.every((p) => p.archived) && <div className="warn">料率が未登録です。</div>}
             {sum && (
               <div className="card row">
-                <span className="mut">{sum.count}件 / 金額 {yen(sum.amt)}</span>
+                <span className="mut">{sum.count}件 / 優待価値 {yen(sum.amt)}</span>
                 <span>実利益 <b>{yen(sum.profit)}</b> <span className="mut">({pct(sum.rate)})</span></span>
               </div>
             )}
@@ -159,7 +159,7 @@ function TradeCard({ t, c, group, rate, onEdit, onChecked }: { t: Trade; c: Trad
         <b className={c.profit !== null && c.profit <= 0 ? 'neg' : ''}>{c.profit === null ? '—' : `${yen(c.profit)}円`}</b>
       </div>
       <div className="row mut" onClick={onEdit} style={{ cursor: 'pointer' }}>
-        <span>{group ?? '区分未設定'} · 金額 {yen(t.amount)}円</span>
+        <span>{group ?? '区分未設定'} · 優待価値 {yen(t.amount)}円</span>
         <span>{pct(c.profit_rate)}</span>
       </div>
       <div className="row mut">

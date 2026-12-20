@@ -140,8 +140,8 @@ export function TradeForm({ initial, plans, groups, history, holidays, onClose, 
               <input value={d.kana ?? ''} onChange={(e) => set('kana', e.target.value || null)} placeholder="例: かたくら" />
             </label>
           )}
-          <label>金額（円）<input inputMode="numeric" value={d.amount || ''} onChange={(e) => set('amount', n(e.target.value))} placeholder="3000" /></label>
-          <label>単価（円）<input inputMode="numeric" value={d.unit_price || ''} onChange={(e) => set('unit_price', n(e.target.value))} placeholder={prev ? String(prev.unit_price) : '319'} /></label>
+          <label>優待価値（円）<input inputMode="numeric" value={d.amount || ''} onChange={(e) => set('amount', n(e.target.value))} placeholder="3000" /></label>
+          <label>取得単価（円）<input inputMode="numeric" value={d.unit_price || ''} onChange={(e) => set('unit_price', n(e.target.value))} placeholder={prev ? String(prev.unit_price) : '319'} /></label>
           <div className="full">
             <div className="lab">数量</div>
             <div className="chips">
@@ -155,7 +155,7 @@ export function TradeForm({ initial, plans, groups, history, holidays, onClose, 
 
         <div className={`result ${c.profit !== null && c.profit <= 0 ? 'bad' : ''}`}>
           {reversed ? <span className="neg">終了日が開始日より前です</span> : c.cost === null ? (
-            <span className="mut">{ready ? '' : '名称・金額・単価を入れると利益が出ます'}</span>
+            <span className="mut">{ready ? '' : '名称・優待価値・取得単価を入れると利益が出ます'}</span>
           ) : (
             <>
               <div className="big">{yen(c.profit)}<small>円</small> <span className="mut">{pct(c.profit_rate)}</span></div>

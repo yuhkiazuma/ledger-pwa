@@ -50,7 +50,7 @@ export function Profit({ rows, fy, groups }: { rows: Array<{ t: Trade; c: TradeC
       </div>
       <div className="card">
         <table>
-          <thead><tr><th>月</th><th>件</th><th>金額</th><th>コスト</th><th>実利益</th><th>効率</th></tr></thead>
+          <thead><tr><th>月</th><th>件</th><th>優待価値</th><th>コスト</th><th>実利益</th><th>効率</th></tr></thead>
           <tbody>
             {monthly.map((m, i) => (
               <tr key={i}><td>{FY_MONTHS[i]}月</td><td className="num">{m.count}</td><td className="num">{yen(m.amt)}</td><td className="num">{yen(m.fee)}</td><td className="num">{yen(m.profit)}</td><td className="num">{pct(m.rate)}</td></tr>
@@ -63,7 +63,7 @@ export function Profit({ rows, fy, groups }: { rows: Array<{ t: Trade; c: TradeC
       <h2>名義別</h2>
       <div className="card">
         <table>
-          <thead><tr><th>名義</th><th>件</th><th>金額</th><th>コスト</th><th>実利益</th><th>効率</th></tr></thead>
+          <thead><tr><th>名義</th><th>件</th><th>優待価値</th><th>コスト</th><th>実利益</th><th>効率</th></tr></thead>
           <tbody>
             {byAttr.map((m) => (
               <tr key={m.key}><td>{m.key}</td><td className="num">{m.count}</td><td className="num">{yen(m.amt)}</td><td className="num">{yen(m.fee)}</td><td className="num">{yen(m.profit)}</td><td className="num">{pct(m.rate)}</td></tr>
@@ -76,7 +76,7 @@ export function Profit({ rows, fy, groups }: { rows: Array<{ t: Trade; c: TradeC
       <h2>区分別</h2>
       <div className="card">
         <table>
-          <thead><tr><th>区分</th><th>件</th><th>金額</th><th>コスト</th><th>実利益</th><th>効率</th></tr></thead>
+          <thead><tr><th>区分</th><th>件</th><th>優待価値</th><th>コスト</th><th>実利益</th><th>効率</th></tr></thead>
           <tbody>
             {byGroup.map((m) => (
               <tr key={m.key}><td>{m.key}</td><td className="num">{m.count}</td><td className="num">{yen(m.amt)}</td><td className="num">{yen(m.fee)}</td><td className="num">{yen(m.profit)}</td><td className="num">{pct(m.rate)}</td></tr>
