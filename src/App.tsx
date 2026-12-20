@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AuthError, api, type Group, type Holiday, type Plan, type Trade, type TradeDraft } from './api'
 import { clearConfig, getConfig, setConfig, DEFAULT_PATH } from './github'
-import { calcTrade, compareByName, FY_MONTHS, fiscalYear, fyLabel, summarize, tradeFY, tradeYM, type TradeCalc } from './lib/calc'
+import { calcTrade, compareByName, FY_MONTHS, groupLabel, ownersOf, fiscalYear, fyLabel, summarize, tradeFY, tradeYM, type TradeCalc } from './lib/calc'
 import { TradeForm } from './components/TradeForm'
 import { Profit } from './components/Profit'
 import { Settings } from './components/Settings'
@@ -56,6 +56,7 @@ function Main({ onLogout }: { onLogout: () => void }) {
   }, [onLogout])
   useEffect(() => { void load() }, [load])
 
+  const multi = ownersOf(groups).length >= 2
   const hset = useMemo(() => new Set(holidays.map((h) => h.date)), [holidays])
   const planMap = useMemo(() => new Map(plans.map((p) => [p.id, p])), [plans])
   const rows = useMemo(
@@ -99,7 +100,7 @@ function Main({ onLogout }: { onLogout: () => void }) {
           {tab === 'list' && (
             <select value={grp} onChange={(e) => setAcct(+e.target.value)}>
               <option value={0}>全区分</option>
-              {groups.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              {groups.map((a) => <option key={a.id} value={a.id}>{groupLabel(a, multi)}</option>)}
               <option value={-1}>区分未設定</option>
             </select>
           )}
@@ -120,7 +121,7 @@ function Main({ onLogout }: { onLogout: () => void }) {
                 <span>実利益 <b>{yen(sum.profit)}</b> <span className="mut">({pct(sum.rate)})</span></span>
               </div>
             )}
-            {sorted.map(({ t, c, group_id }) => <TradeCard key={t.id} t={t} c={c} group={groups.find((a) => a.id === group_id)?.name ?? null} rate={planMap.get(t.rate_set_id ?? -1)?.short ?? null} onEdit={() => setEditing(t)} onChecked={async (v) => { try { await api.setChecked(t.id, v) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } await load() }} />)}
+            {sorted.map(({ t, c, group_id }) => <TradeCard key={t.id} t={t} c={c} group={(() => { const g = groups.find((a) => a.id === group_id); return g ? groupLabel(g, multi) : null })()} rate={planMap.get(t.rate_set_id ?? -1)?.short ?? null} onEdit={() => setEditing(t)} onChecked={async (v) => { try { await api.setChecked(t.id, v) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } await load() }} />)}
             {shown.length === 0 && <p className="mut">該当する取引はありません。</p>}
           </>
         )}

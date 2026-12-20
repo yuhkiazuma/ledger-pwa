@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { Group, Trade } from '../api'
-import { FY_MONTHS, fyLabel, summarize, tradeYM, type TradeCalc } from '../lib/calc'
+import { FY_MONTHS, fyLabel, groupLabel, ownersOf, summarize, tradeYM, type TradeCalc } from '../lib/calc'
 import { pct, yen } from '../App'
 
 // rows は選択中の年度（10月始まり）の取引のみ。年度・月は開始日で決める。
@@ -16,13 +16,14 @@ export function Profit({ rows, fy, groups }: { rows: Array<{ t: Trade; c: TradeC
     return { ...t, rate: t.profit > 0 && t.amt > 0 ? t.profit / t.amt : null }
   }, [monthly])
   const byGroup = useMemo(() => {
-    const name = (id: number | null) => groups.find((a) => a.id === id)?.name ?? '区分未設定'
+    const multi = ownersOf(groups).length >= 2
+    const name = (id: number | null) => { const g = groups.find((a) => a.id === id); return g ? groupLabel(g, multi) : '区分未設定' }
     return summarize(
       rows.map(({ t, c, group_id }) => ({ key: name(group_id), amt: t.amount, calc: c })),
     )
   }, [rows, groups])
   const byAttr = useMemo(() => {
-    const attr = (id: number | null) => groups.find((a) => a.id === id)?.attr || '属性未設定'
+    const attr = (id: number | null) => groups.find((a) => a.id === id)?.attr || '名義未設定'
     return summarize(
       rows.map(({ t, c, group_id }) => ({ key: attr(group_id), amt: t.amount, calc: c })),
     )
@@ -58,11 +59,11 @@ export function Profit({ rows, fy, groups }: { rows: Array<{ t: Trade; c: TradeC
           </tbody>
         </table>
       </div>
-      {groups.some((g) => g.attr) && (<>
-      <h2>属性別</h2>
+      {ownersOf(groups).length >= 2 && (<>
+      <h2>名義別</h2>
       <div className="card">
         <table>
-          <thead><tr><th>属性</th><th>件</th><th>金額</th><th>コスト</th><th>実利益</th><th>効率</th></tr></thead>
+          <thead><tr><th>名義</th><th>件</th><th>金額</th><th>コスト</th><th>実利益</th><th>効率</th></tr></thead>
           <tbody>
             {byAttr.map((m) => (
               <tr key={m.key}><td>{m.key}</td><td className="num">{m.count}</td><td className="num">{yen(m.amt)}</td><td className="num">{yen(m.fee)}</td><td className="num">{yen(m.profit)}</td><td className="num">{pct(m.rate)}</td></tr>

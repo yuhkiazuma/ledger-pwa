@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, type Group, type Holiday, type Plan } from '../api'
+import { ownersOf } from '../lib/calc'
 
 const pctText = (v: number) => String(+(v * 100).toFixed(4))
 const toRate = (s: string) => Math.round((parseFloat(s) || 0) * 10000) / 1000000 // % → 小数（6桁）
@@ -29,6 +30,7 @@ function RateCard({ plan, onSave }: { plan: Plan; onSave: (p: Plan) => Promise<v
 
 export function Settings({ plans, holidays, groups, reload, onLogout }: { plans: Plan[]; holidays: Holiday[]; groups: Group[]; reload: () => Promise<void>; onLogout: () => void }) {
   const [g, setG] = useState<Partial<Group>>({ name: '', provider: '', attr: '' })
+  const [newOwner, setNewOwner] = useState('')
   const [hd, setHd] = useState('')
   const [hn, setHn] = useState('休業日')
   const [err, setErr] = useState('')
@@ -66,9 +68,21 @@ export function Settings({ plans, holidays, groups, reload, onLogout }: { plans:
             </div>
           </div>
         ))}
+        <div className="card">
+          <div className="lab">名義を追加（今の名義の区分と料率の設定をコピー）</div>
+          <div className="bar" style={{ marginBottom: 0, marginTop: 6 }}>
+            <input value={newOwner} onChange={(e) => setNewOwner(e.target.value)} placeholder="例: E" style={{ width: 100 }} />
+            <button className="pri" disabled={!newOwner.trim() || ownersOf(groups).includes(newOwner.trim())}
+              onClick={() => wrap(async () => {
+                const base = ownersOf(groups)[0]
+                for (const x of groups.filter((g) => g.attr === base)) await api.saveGroup({ name: x.name, provider: x.provider, attr: newOwner.trim(), set_ids: x.set_ids })
+                setNewOwner('')
+              })}>追加</button>
+          </div>
+        </div>
         <div className="card form">
           <label>区分名<input value={g.name ?? ''} onChange={(e) => setG({ ...g, name: e.target.value })} /></label>
-          <label>属性（Y / E など）<input value={g.attr ?? ''} onChange={(e) => setG({ ...g, attr: e.target.value })} /></label>
+          <label>名義（Y / E など）<input value={g.attr ?? ''} onChange={(e) => setG({ ...g, attr: e.target.value })} /></label>
           <label className="full">提供元<input value={g.provider ?? ''} onChange={(e) => setG({ ...g, provider: e.target.value })} /></label>
           <span className="full" style={{ display: 'flex', gap: 8 }}>
             <button className="pri" disabled={!g.name} onClick={() => wrap(async () => { await api.saveGroup(g); setG({ name: '', provider: '', attr: '' }) })}>{g.id ? '更新' : '追加'}</button>

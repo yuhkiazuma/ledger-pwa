@@ -194,3 +194,7 @@ export const sortKey = (t: { name: string; kana?: string | null }) => t.kana || 
 export const compareByName = (a: { name: string; kana?: string | null }, b: { name: string; kana?: string | null }) => collator.compare(sortKey(a), sortKey(b))
 // 読みの入力が要る名称か（かな以外の文字を含む）
 export const needsReading = (name: string) => /[^\u3040-\u30ff\u30fc・＆&\s]/.test(name)
+
+// 名義（グループの attr）。2つ以上あるときだけ、入力画面の先頭で選ばせ、表示にも名義を付ける。
+export const ownersOf = (groups: Array<{ attr: string | null }>) => [...new Set(groups.map((g) => g.attr).filter((x): x is string => !!x))]
+export const groupLabel = (g: { name: string; attr: string | null }, multiOwner: boolean) => (multiOwner && g.attr ? `${g.attr} ${g.name}` : g.name)

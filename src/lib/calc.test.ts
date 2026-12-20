@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HOLIDAY_SEED } from './holidays-seed'
-import { compareByName, needsReading, fiscalYear, fyLabel, tradeFY, buildPresets, businessDaysBefore, calcTrade, nextBusinessDay, pickPlan, summarize, workday, type RatePlan } from './calc'
+import { groupLabel, ownersOf, compareByName, needsReading, fiscalYear, fyLabel, tradeFY, buildPresets, businessDaysBefore, calcTrade, nextBusinessDay, pickPlan, summarize, workday, type RatePlan } from './calc'
 
 const hol = new Set(HOLIDAY_SEED.map(([d]) => d))
 const stdA: RatePlan = { id: 1, label: '標準A', rate_a: 0.039, divisor: 1, rate_b: 0 }
@@ -132,5 +132,15 @@ describe('名称のあいうえお順', () => {
     expect(needsReading('KPP')).toBe(true)
     expect(needsReading('マクドナルド')).toBe(false)
     expect(needsReading('セブン＆i')).toBe(true)
+  })
+})
+
+describe('名義', () => {
+  const gs = [{ name: '楽天', attr: 'Y' }, { name: '楽天', attr: 'E' }, { name: '日興', attr: 'Y' }, { name: 'x', attr: null }]
+  it('名義の一覧は重複なし・未設定を除く', () => expect(ownersOf(gs)).toEqual(['Y', 'E']))
+  it('名義が複数のときだけ表示に付ける', () => {
+    expect(groupLabel(gs[1]!, true)).toBe('E 楽天')
+    expect(groupLabel(gs[1]!, false)).toBe('楽天')
+    expect(groupLabel(gs[3]!, true)).toBe('x')
   })
 })

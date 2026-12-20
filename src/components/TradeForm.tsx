@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Group, Plan, Trade, TradeDraft } from '../api'
-import { buildPresets, calcTrade, needsReading, nextBusinessDay, type Preset } from '../lib/calc'
+import { buildPresets, calcTrade, needsReading, nextBusinessDay, ownersOf, type Preset } from '../lib/calc'
 import { pct, yen } from '../App'
 
 interface Props {
@@ -23,16 +23,19 @@ const QTY = [100, 200, 300, 500]
 
 export function TradeForm({ initial, plans, groups, history, holidays, onClose, onSave, onDelete }: Props) {
   const isNew = !initial.id
+  const owners = useMemo(() => ownersOf(groups), [groups])
+  const multi = owners.length >= 2
+  const dispGroups = groups // 名義は先頭のチップで選ぶので、区分名には名義を付けない
   const presets = useMemo(() => {
-    const p = buildPresets(groups, plans)
+    const p = buildPresets(dispGroups, plans)
     // 編集中の取引が旧料率を使っている場合は、その組み合わせも選択肢に加える
     if (initial.rate_set_id && !p.some((x) => x.rate_set_id === initial.rate_set_id && x.group_id === initial.group_id)) {
       const st = plans.find((x) => x.id === initial.rate_set_id)
-      const g = groups.find((x) => x.id === initial.group_id)
+      const g = dispGroups.find((x) => x.id === initial.group_id)
       if (st) p.push({ key: 'cur', group_id: initial.group_id, rate_set_id: st.id, label: `${g?.name ?? ''} ${st.label}`.trim() })
     }
     return p
-  }, [groups, plans, initial])
+  }, [dispGroups, plans, initial])
 
   const [d, setD] = useState<TradeDraft>(() => {
     if (!isNew) return initial
@@ -56,11 +59,22 @@ export function TradeForm({ initial, plans, groups, history, holidays, onClose, 
   const n = (s: string) => Number(s.replace(/[^\d]/g, '')) || 0
   const plan = plans.find((p) => p.id === d.rate_set_id) ?? null
   const c = useMemo(() => calcTrade(d, plan, holidays), [d, plan, holidays])
+  const ownerOf = (gid: number | null) => groups.find((g) => g.id === gid)?.attr ?? null
+  const owner = ownerOf(d.group_id) ?? owners[0] ?? null
+  const shownPresets = multi ? presets.filter((p) => ownerOf(p.group_id) === owner || p.key === 'cur') : presets
   const selected = presets.find((p) => p.rate_set_id === d.rate_set_id && p.group_id === d.group_id)
 
   const names = useMemo(() => [...new Set(history.map((t) => t.name))], [history])
   const prev = useMemo(() => history.filter((t) => t.name === d.name).sort((a, b) => (b.start_date ?? '').localeCompare(a.start_date ?? ''))[0], [history, d.name])
 
+  function pickOwner(o: string) {
+    // 同じ提供元・同じ料率を、選んだ名義の側で選び直す（なければその名義の先頭）
+    const cur = groups.find((g) => g.id === d.group_id)
+    const cand = presets.filter((p) => ownerOf(p.group_id) === o)
+    const same = cand.find((p) => groups.find((g) => g.id === p.group_id)?.name === cur?.name && p.rate_set_id === d.rate_set_id)
+    const pick = same ?? cand[0]
+    if (pick) pickPreset(pick)
+  }
   function pickPreset(p: Preset) {
     setD((x) => ({ ...x, rate_set_id: p.rate_set_id, group_id: p.group_id }))
     localStorage.setItem(LAST_KEY, p.key)
@@ -101,8 +115,13 @@ export function TradeForm({ initial, plans, groups, history, holidays, onClose, 
           <button onClick={onClose}>閉じる</button>
         </div>
 
+        {multi && (
+          <div className="chips">
+            {owners.map((o) => <button key={o} className={`chip ${owner === o ? 'on' : ''}`} onClick={() => pickOwner(o)}>{o}</button>)}
+          </div>
+        )}
         <div className="chips">
-          {presets.map((p) => (
+          {shownPresets.map((p) => (
             <button key={p.key} className={`chip ${selected?.key === p.key || (selected === undefined && false) ? 'on' : ''}`} onClick={() => pickPreset(p)}>{p.label}</button>
           ))}
         </div>
