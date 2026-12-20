@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Group, Plan, Trade, TradeDraft } from '../api'
-import { buildPresets, calcTrade, needsReading, nextBusinessDay, ownersOf, type Preset } from '../lib/calc'
+import { buildPresets, calcTrade, needsReading, suggestNames, nextBusinessDay, ownersOf, type Preset } from '../lib/calc'
 import { pct, yen } from '../App'
 
 interface Props {
@@ -64,7 +64,7 @@ export function TradeForm({ initial, plans, groups, history, holidays, onClose, 
   const shownPresets = multi ? presets.filter((p) => ownerOf(p.group_id) === owner || p.key === 'cur') : presets
   const selected = presets.find((p) => p.rate_set_id === d.rate_set_id && p.group_id === d.group_id)
 
-  const names = useMemo(() => [...new Set(history.map((t) => t.name))], [history])
+  const suggestions = useMemo(() => suggestNames(history, d.name), [history, d.name])
   const prev = useMemo(() => history.filter((t) => t.name === d.name).sort((a, b) => (b.start_date ?? '').localeCompare(a.start_date ?? ''))[0], [history, d.name])
 
   function pickOwner(o: string) {
@@ -128,8 +128,12 @@ export function TradeForm({ initial, plans, groups, history, holidays, onClose, 
 
         <div className="form">
           <label className="full">名称
-            <input list="names" value={d.name} onChange={(e) => onName(e.target.value)} autoFocus={isNew} placeholder="例: ○○食品" />
-            <datalist id="names">{names.map((x) => <option key={x} value={x} />)}</datalist>
+            <input value={d.name} onChange={(e) => onName(e.target.value)} autoFocus={isNew} placeholder="例: ○○食品（読みでも検索できます）" />
+            {suggestions.length > 0 && (
+              <span className="chips" style={{ margin: '6px 0 0' }}>
+                {suggestions.map((x) => <button key={x} className="chip" style={{ padding: '6px 12px' }} onClick={() => onName(x)}>{x}</button>)}
+              </span>
+            )}
           </label>
           {needsReading(d.name) && (
             <label className="full">読み（並び替え用・ひらがな）

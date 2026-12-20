@@ -198,3 +198,20 @@ export const needsReading = (name: string) => /[^\u3040-\u30ff\u30fc・＆&\s]/.
 // 名義（グループの attr）。2つ以上あるときだけ、入力画面の先頭で選ばせ、表示にも名義を付ける。
 export const ownersOf = (groups: Array<{ attr: string | null }>) => [...new Set(groups.map((g) => g.attr).filter((x): x is string => !!x))]
 export const groupLabel = (g: { name: string; attr: string | null }, multiOwner: boolean) => (multiOwner && g.attr ? `${g.attr} ${g.name}` : g.name)
+
+// カタカナ→ひらがな（検索用の正規化）
+export const toHira = (x: string) => x.replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).toLowerCase()
+
+// 名称の候補: 入力が名称または読みに含まれるものを、あいうえお順で返す（入力と完全一致するものは除く）
+export function suggestNames(items: Array<{ name: string; kana?: string | null }>, q: string, limit = 8): string[] {
+  const k = toHira(q.trim())
+  if (!k) return []
+  const best = new Map<string, { name: string; kana?: string | null }>()
+  for (const t of items) if (!best.has(t.name) || (t.kana && !best.get(t.name)!.kana)) best.set(t.name, t)
+  const keys = (t: { name: string; kana?: string | null }) => [toHira(t.name), t.kana ? toHira(t.kana) : '']
+  const hits = [...best.values()].filter((t) => t.name !== q.trim() && keys(t).some((x) => x.includes(k)))
+  // 先頭一致を先に、残りは部分一致。それぞれあいうえお順
+  const prefix = hits.filter((t) => keys(t).some((x) => x.startsWith(k))).sort(compareByName)
+  const rest = hits.filter((t) => !prefix.includes(t)).sort(compareByName)
+  return [...prefix, ...rest].slice(0, limit).map((t) => t.name)
+}

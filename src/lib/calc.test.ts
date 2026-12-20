@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HOLIDAY_SEED } from './holidays-seed'
-import { groupLabel, ownersOf, compareByName, needsReading, fiscalYear, fyLabel, tradeFY, buildPresets, businessDaysBefore, calcTrade, nextBusinessDay, pickPlan, summarize, workday, type RatePlan } from './calc'
+import { suggestNames, groupLabel, ownersOf, compareByName, needsReading, fiscalYear, fyLabel, tradeFY, buildPresets, businessDaysBefore, calcTrade, nextBusinessDay, pickPlan, summarize, workday, type RatePlan } from './calc'
 
 const hol = new Set(HOLIDAY_SEED.map(([d]) => d))
 const stdA: RatePlan = { id: 1, label: '標準A', rate_a: 0.039, divisor: 1, rate_b: 0 }
@@ -143,4 +143,17 @@ describe('名義', () => {
     expect(groupLabel(gs[1]!, false)).toBe('楽天')
     expect(groupLabel(gs[3]!, true)).toBe('x')
   })
+})
+
+describe('名称の候補', () => {
+  const h = [
+    { name: 'マクドナルド' }, { name: '丸大食品', kana: 'まるだいしょくひん' }, { name: 'ヤマハ' }, { name: 'ヤマウラ' }, { name: '丸大食品', kana: 'まるだいしょくひん' }, { name: '片倉', kana: 'かたくら' },
+  ]
+  it('先頭一致を先に・ひらがなの読みで漢字の銘柄も出る・あいうえお順', () => expect(suggestNames(h, 'ま')).toEqual(['マクドナルド', '丸大食品', 'ヤマウラ', 'ヤマハ']))
+  it('カタカナ入力でも、重複は1つにまとめる', () => expect(suggestNames(h, 'ヤマ')).toEqual(['ヤマウラ', 'ヤマハ']))
+  it('完全一致は出さない・空入力は出さない', () => {
+    expect(suggestNames(h, 'ヤマハ')).toEqual([])
+    expect(suggestNames(h, '')).toEqual([])
+  })
+  it('名称そのもの（漢字）でも探せる', () => expect(suggestNames(h, '片')).toEqual(['片倉']))
 })
