@@ -15,7 +15,7 @@ function RateCard({ plan, onSave }: { plan: Plan; onSave: (p: Plan) => Promise<v
       <div className="rate" style={{ marginTop: 8 }}>
         <label className="lab">貸株料率（年）<span style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
           <input inputMode="decimal" value={a} onChange={(e) => setA(e.target.value)} style={{ width: '100%', textAlign: 'right' }} />%</span></label>
-        <label className="lab">買付金利（年）<span style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+        <label className="lab">買付金利（年・1日分）<span style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
           <input inputMode="decimal" value={b} onChange={(e) => setB(e.target.value)} style={{ width: '100%', textAlign: 'right' }} />%</span></label>
       </div>
       {dirty && (

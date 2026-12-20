@@ -30,11 +30,11 @@ describe('calcTrade（既存の表計算結果との照合）', () => {
     expect(r.to_date).toBe('2024-11-21')
     expect(r.days).toBe(9)
   })
-  it('率Aは既存値に一致、率Bは日数按分', () => {
+  it('率Aは既存値に一致、率Bは1日分（当日現引き）', () => {
     expect(r.fee_a).toBeCloseTo(80.48219178082192, 9)
-    expect(r.fee_b).toBeCloseTo((1920 * 100 * 9 / 365) * 0.025, 9) // 118.356..
-    expect(r.cost).toBeCloseTo(80.48219178082192 + 118.35616438356165, 9)
-    expect(r.profit).toBeCloseTo(2000 - 80.48219178082192 - 118.35616438356165, 9)
+    expect(r.fee_b).toBeCloseTo((1920 * 100 / 365) * 0.025, 9) // 13.150..
+    expect(r.cost).toBeCloseTo(80.48219178082192 + 13.150684931506849, 9)
+    expect(r.profit).toBeCloseTo(2000 - 80.48219178082192 - 13.150684931506849, 9)
   })
   it('除数 3', () => {
     const p: RatePlan = { ...stdA, divisor: 3 }
