@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AuthError, api, type Group, type Holiday, type Plan, type Trade, type TradeDraft } from './api'
 import { clearConfig, getConfig, setConfig, DEFAULT_PATH } from './github'
-import { calcTrade, summarize, type TradeCalc } from './lib/calc'
+import { calcTrade, FY_MONTHS, fiscalYear, fyLabel, summarize, tradeFY, tradeYM, type TradeCalc } from './lib/calc'
 import { TradeForm } from './components/TradeForm'
 import { Profit } from './components/Profit'
 import { Settings } from './components/Settings'
@@ -34,8 +34,7 @@ function Login({ onDone }: { onDone: () => void }) {
 
 function Main({ onLogout }: { onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>('list')
-  const [year, setYear] = useState(new Date().getFullYear())
-  const [trades, setTrades] = useState<Trade[]>([])
+  const [fy, setFy] = useState(() => { const d = new Date(); return fiscalYear(d.getFullYear(), d.getMonth() + 1) })
   const [plans, setPlans] = useState<Plan[]>([])
   const [all, setAll] = useState<Trade[]>([])
   const [holidays, setHolidays] = useState<Holiday[]>([])
@@ -47,27 +46,27 @@ function Main({ onLogout }: { onLogout: () => void }) {
 
   const load = useCallback(async () => {
     try {
-      const [t, p, h, a, al] = await Promise.all([api.trades(year), api.plans(), api.holidays(), api.groups(), api.trades()])
-      setAll(al); setTrades(t); setPlans(p); setHolidays(h); setGroups(a); setErr('')
+      const [p, h, a, al] = await Promise.all([api.plans(), api.holidays(), api.groups(), api.trades()])
+      setAll(al); setPlans(p); setHolidays(h); setGroups(a); setErr('')
     } catch (e) {
       if (e instanceof AuthError) return onLogout()
       setErr(String(e instanceof Error ? e.message : e))
     }
-  }, [year, onLogout])
+  }, [onLogout])
   useEffect(() => { void load() }, [load])
 
   const hset = useMemo(() => new Set(holidays.map((h) => h.date)), [holidays])
   const planMap = useMemo(() => new Map(plans.map((p) => [p.id, p])), [plans])
   const rows = useMemo(
-    () => trades.map((t) => {
+    () => all.filter((t) => tradeFY(t) === fy).map((t) => {
       const plan = t.rate_set_id ? planMap.get(t.rate_set_id) ?? null : null
       // 区分は取引の指定を優先し、なければ料率セットの区分を使う
       return { t, c: calcTrade(t, plan, hset), group_id: t.group_id ?? plan?.group_id ?? null }
     }),
-    [trades, planMap, hset],
+    [all, fy, planMap, hset],
   )
 
-  const shown = rows.filter(({ t, group_id }) => (month === 0 || t.target_month === month) && (grp === 0 || (grp === -1 ? group_id === null : group_id === grp)))
+  const shown = rows.filter(({ t, group_id }) => (month === 0 || tradeYM(t)?.[1] === month) && (grp === 0 || (grp === -1 ? group_id === null : group_id === grp)))
   const sum = summarize(shown.map(({ t, c }) => ({ key: 'all', amt: t.amount, calc: c })))[0]
 
   return (
@@ -76,14 +75,14 @@ function Main({ onLogout }: { onLogout: () => void }) {
         {err && <div className="warn">{err}</div>}
         <div className="bar">
           {tab !== 'settings' && (
-            <select value={year} onChange={(e) => setYear(+e.target.value)}>
-              {Array.from({ length: 6 }, (_, i) => new Date().getFullYear() + 1 - i).map((y) => <option key={y} value={y}>{y}年</option>)}
+            <select value={fy} onChange={(e) => setFy(+e.target.value)}>
+              {Array.from({ length: 7 }, (_, i) => fiscalYear(new Date().getFullYear(), new Date().getMonth() + 1) + 1 - i).map((y) => <option key={y} value={y}>{fyLabel(y)}</option>)}
             </select>
           )}
           {tab === 'list' && (
             <select value={month} onChange={(e) => setMonth(+e.target.value)}>
               <option value={0}>全月</option>
-              {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}月</option>)}
+              {FY_MONTHS.map((m) => <option key={m} value={m}>{m}月</option>)}
             </select>
           )}
           {tab === 'list' && (
@@ -114,7 +113,7 @@ function Main({ onLogout }: { onLogout: () => void }) {
             {shown.length === 0 && <p className="mut">該当する取引はありません。</p>}
           </>
         )}
-        {tab === 'profit' && <Profit rows={rows} year={year} groups={groups} />}
+        {tab === 'profit' && <Profit rows={rows} fy={fy} groups={groups} />}
         {tab === 'settings' && <Settings plans={plans} holidays={holidays} groups={groups} reload={load} onLogout={onLogout} />}
       </main>
 

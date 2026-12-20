@@ -1,18 +1,16 @@
 import { useMemo } from 'react'
 import type { Group, Trade } from '../api'
-import { summarize, type TradeCalc } from '../lib/calc'
+import { FY_MONTHS, fyLabel, summarize, tradeYM, type TradeCalc } from '../lib/calc'
 import { pct, yen } from '../App'
 
-// 集計キーは対象年月（target_year/target_month）。
-export function Profit({ rows, year, groups }: { rows: Array<{ t: Trade; c: TradeCalc; group_id: number | null }>; year: number; groups: Group[] }) {
+// rows は選択中の年度（10月始まり）の取引のみ。集計キーは対象年月。
+export function Profit({ rows, fy, groups }: { rows: Array<{ t: Trade; c: TradeCalc; group_id: number | null }>; fy: number; groups: Group[] }) {
   const monthly = useMemo(() => {
     const s = summarize(
-      rows.filter(({ t }) => t.target_year === year && t.target_month).map(({ t, c }) => ({
-        key: String(t.target_month).padStart(2, '0'), amt: t.amount, calc: c,
-      })),
+      rows.map(({ t, c }) => ({ key: String(tradeYM(t)?.[1] ?? 0), amt: t.amount, calc: c })),
     )
-    return Array.from({ length: 12 }, (_, i) => s.find((x) => +x.key === i + 1) ?? { key: String(i + 1), count: 0, amt: 0, fee: 0, profit: 0, rate: null })
-  }, [rows, year])
+    return FY_MONTHS.map((m) => s.find((x) => +x.key === m) ?? { key: String(m), count: 0, amt: 0, fee: 0, profit: 0, rate: null })
+  }, [rows])
   const total = useMemo(() => {
     const t = monthly.reduce((a, m) => ({ count: a.count + m.count, amt: a.amt + m.amt, fee: a.fee + m.fee, profit: a.profit + m.profit }), { count: 0, amt: 0, fee: 0, profit: 0 })
     return { ...t, rate: t.profit > 0 && t.amt > 0 ? t.profit / t.amt : null }
@@ -20,21 +18,21 @@ export function Profit({ rows, year, groups }: { rows: Array<{ t: Trade; c: Trad
   const byGroup = useMemo(() => {
     const name = (id: number | null) => groups.find((a) => a.id === id)?.name ?? '区分未設定'
     return summarize(
-      rows.filter(({ t }) => t.target_year === year).map(({ t, c, group_id }) => ({ key: name(group_id), amt: t.amount, calc: c })),
+      rows.map(({ t, c, group_id }) => ({ key: name(group_id), amt: t.amount, calc: c })),
     )
-  }, [rows, year, groups])
+  }, [rows, groups])
   const byAttr = useMemo(() => {
     const attr = (id: number | null) => groups.find((a) => a.id === id)?.attr || '属性未設定'
     return summarize(
-      rows.filter(({ t }) => t.target_year === year).map(({ t, c, group_id }) => ({ key: attr(group_id), amt: t.amount, calc: c })),
+      rows.map(({ t, c, group_id }) => ({ key: attr(group_id), amt: t.amount, calc: c })),
     )
-  }, [rows, year, groups])
+  }, [rows, groups])
   const max = Math.max(1, ...monthly.map((m) => m.profit))
-  const unassigned = rows.filter(({ t, c }) => t.target_year === year && c.cost === null).length
+  const unassigned = rows.filter(({ c }) => c.cost === null).length
 
   return (
     <>
-      <h2>{year}年 利益表（対象年月ベース）</h2>
+      <h2>{fyLabel(fy)} 利益表</h2>
       {unassigned > 0 && <div className="warn">日付または料率セットが未入力の {unassigned} 件は集計に含まれていません。</div>}
       <div className="card">
         <svg viewBox="0 0 240 70" width="100%" role="img" aria-label="月別実利益">
@@ -43,7 +41,7 @@ export function Profit({ rows, year, groups }: { rows: Array<{ t: Trade; c: Trad
             return (
               <g key={i}>
                 <rect x={i * 20 + 3} y={58 - h} width={14} height={h} fill="#1f6f5c" rx={2} />
-                <text x={i * 20 + 10} y={68} fontSize={7} textAnchor="middle" fill="#6b746f">{i + 1}</text>
+                <text x={i * 20 + 10} y={68} fontSize={7} textAnchor="middle" fill="#6b746f">{FY_MONTHS[i]}</text>
               </g>
             )
           })}
@@ -54,13 +52,13 @@ export function Profit({ rows, year, groups }: { rows: Array<{ t: Trade; c: Trad
           <thead><tr><th>月</th><th>件</th><th>金額</th><th>コスト</th><th>実利益</th><th>効率</th></tr></thead>
           <tbody>
             {monthly.map((m, i) => (
-              <tr key={i}><td>{i + 1}月</td><td className="num">{m.count}</td><td className="num">{yen(m.amt)}</td><td className="num">{yen(m.fee)}</td><td className="num">{yen(m.profit)}</td><td className="num">{pct(m.rate)}</td></tr>
+              <tr key={i}><td>{FY_MONTHS[i]}月</td><td className="num">{m.count}</td><td className="num">{yen(m.amt)}</td><td className="num">{yen(m.fee)}</td><td className="num">{yen(m.profit)}</td><td className="num">{pct(m.rate)}</td></tr>
             ))}
-            <tr style={{ fontWeight: 700 }}><td>年計</td><td className="num">{total.count}</td><td className="num">{yen(total.amt)}</td><td className="num">{yen(total.fee)}</td><td className="num">{yen(total.profit)}</td><td className="num">{pct(total.rate)}</td></tr>
+            <tr style={{ fontWeight: 700 }}><td>年度計</td><td className="num">{total.count}</td><td className="num">{yen(total.amt)}</td><td className="num">{yen(total.fee)}</td><td className="num">{yen(total.profit)}</td><td className="num">{pct(total.rate)}</td></tr>
           </tbody>
         </table>
       </div>
-      <h2>属性別（{year}年）</h2>
+      <h2>属性別</h2>
       <div className="card">
         <table>
           <thead><tr><th>属性</th><th>件</th><th>金額</th><th>コスト</th><th>実利益</th><th>効率</th></tr></thead>
@@ -72,7 +70,7 @@ export function Profit({ rows, year, groups }: { rows: Array<{ t: Trade; c: Trad
           </tbody>
         </table>
       </div>
-      <h2>区分別（{year}年）</h2>
+      <h2>区分別</h2>
       <div className="card">
         <table>
           <thead><tr><th>区分</th><th>件</th><th>金額</th><th>コスト</th><th>実利益</th><th>効率</th></tr></thead>

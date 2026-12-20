@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HOLIDAY_SEED } from './holidays-seed'
-import { buildPresets, businessDaysBefore, calcTrade, nextBusinessDay, pickPlan, summarize, workday, type RatePlan } from './calc'
+import { fiscalYear, fyLabel, tradeFY, buildPresets, businessDaysBefore, calcTrade, nextBusinessDay, pickPlan, summarize, workday, type RatePlan } from './calc'
 
 const hol = new Set(HOLIDAY_SEED.map(([d]) => d))
 const stdA: RatePlan = { id: 1, label: '標準A', rate_a: 0.039, divisor: 1, rate_b: 0 }
@@ -99,4 +99,19 @@ describe('nextBusinessDay / buildPresets', () => {
   it('区分がなければ料率セットをそのまま出す', () => {
     expect(buildPresets([], sets).map((x) => x.label)).toEqual(['A 短期', 'A 無期限', 'B'])
   })
+})
+
+describe('年度（10月始まり）', () => {
+  it('9月は前年開始の年度、10月から新年度', () => {
+    expect(fiscalYear(2026, 9)).toBe(2025)
+    expect(fiscalYear(2026, 10)).toBe(2026)
+    expect(fiscalYear(2026, 1)).toBe(2025)
+    expect(fiscalYear(2026, 12)).toBe(2026)
+  })
+  it('対象年月がなければ開始日で判定', () => {
+    expect(tradeFY({ target_year: null, target_month: null, start_date: '2026-03-27' })).toBe(2025)
+    expect(tradeFY({ target_year: 2026, target_month: 10, start_date: '2026-09-28' })).toBe(2026)
+    expect(tradeFY({ target_year: null, target_month: null, start_date: null })).toBeNull()
+  })
+  it('ラベル', () => expect(fyLabel(2025)).toBe('2025年度（2025/10〜2026/9）'))
 })

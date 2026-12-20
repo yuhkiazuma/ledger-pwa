@@ -171,3 +171,19 @@ export function buildPresets(groups: PresetGroup[], sets: PresetSet[]): Preset[]
   }
   return out
 }
+
+// 年度: 10月始まり・9月終わり。年度名は開始年（2025年度 = 2025/10〜2026/9）。
+export const FY_MONTHS = [10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+export const fiscalYear = (year: number, month: number) => (month >= 10 ? year : year - 1)
+export const fyLabel = (fy: number) => `${fy}年度（${fy}/10〜${fy + 1}/9）`
+
+// 取引が属する年月（対象年月。未入力なら開始日の年月）
+export function tradeYM(t: { target_year: number | null; target_month: number | null; start_date: string | null }): [number, number] | null {
+  if (t.target_year && t.target_month) return [t.target_year, t.target_month]
+  if (t.start_date) return [+t.start_date.slice(0, 4), +t.start_date.slice(5, 7)]
+  return null
+}
+export function tradeFY(t: Parameters<typeof tradeYM>[0]): number | null {
+  const ym = tradeYM(t)
+  return ym ? fiscalYear(ym[0], ym[1]) : null
+}
