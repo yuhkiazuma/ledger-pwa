@@ -93,6 +93,15 @@ export function TradeForm({ initial, plans, groups, history, holidays, onClose, 
   const ready = !!d.name && d.amount > 0 && d.unit_price > 0 && d.qty > 0 && !!d.start_date && !!d.end_date && !!plan
   const reversed = d.start_date && d.end_date && d.end_date < d.start_date
 
+  const kindChips = useMemo(() => {
+    const cnt = new Map<string, number>()
+    for (const h of history) { const k = h.kind?.trim(); if (k) cnt.set(k, (cnt.get(k) ?? 0) + 1) }
+    const top = [...cnt.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 6)
+    const base = ['クーポン', '自社製品', 'QUO', 'カタログ', 'ギフトカード', '図書カード']
+    const all = [...new Set([...top, ...base])].slice(0, 8)
+    return d.kind && !all.includes(d.kind) ? [...all, d.kind] : all
+  }, [history, d.kind])
+
   async function save() {
     setBusy(true); setErr('')
     try {
@@ -140,6 +149,15 @@ export function TradeForm({ initial, plans, groups, history, holidays, onClose, 
               <input value={d.kana ?? ''} onChange={(e) => set('kana', e.target.value || null)} placeholder="例: かたくら" />
             </label>
           )}
+          <div className="full">
+            <div className="lab">優待の内容</div>
+            <div className="chips" style={{ margin: '6px 0' }}>
+              {kindChips.map((k) => (
+                <button key={k} className={`chip ${d.kind === k ? 'on' : ''}`} style={{ padding: '8px 12px' }} onClick={() => set('kind', d.kind === k ? null : k)}>{k}</button>
+              ))}
+            </div>
+            <input value={d.kind ?? ''} onChange={(e) => set('kind', e.target.value || null)} placeholder="その他は自由入力（例: 食事券）" />
+          </div>
           <label>優待価値（円）<input inputMode="numeric" value={d.amount || ''} onChange={(e) => set('amount', n(e.target.value))} placeholder="3000" /></label>
           <label>取得単価（円）<input inputMode="numeric" value={d.unit_price || ''} onChange={(e) => set('unit_price', n(e.target.value))} placeholder={prev ? String(prev.unit_price) : '319'} /></label>
           <div className="full">
@@ -169,7 +187,6 @@ export function TradeForm({ initial, plans, groups, history, holidays, onClose, 
           <div className="form" style={{ marginTop: 8 }}>
             <label>対象年<input inputMode="numeric" value={d.target_year ?? ''} placeholder="自動" onChange={(e) => set('target_year', n(e.target.value) || null)} /></label>
             <label>対象月<input inputMode="numeric" value={d.target_month ?? ''} placeholder="自動" onChange={(e) => set('target_month', n(e.target.value) || null)} /></label>
-            <label>種別<input value={d.kind ?? ''} onChange={(e) => set('kind', e.target.value || null)} /></label>
             <label>コード<input inputMode="numeric" value={d.code ?? ''} onChange={(e) => set('code', e.target.value || null)} /></label>
             <label className="full">備考<input value={d.note ?? ''} onChange={(e) => set('note', e.target.value || null)} /></label>
             <label className="full" style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

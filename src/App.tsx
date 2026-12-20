@@ -159,7 +159,7 @@ function TradeCard({ t, c, group, rate, onEdit, onChecked }: { t: Trade; c: Trad
         <b className={c.profit !== null && c.profit <= 0 ? 'neg' : ''}>{c.profit === null ? '—' : `${yen(c.profit)}円`}</b>
       </div>
       <div className="row mut" onClick={onEdit} style={{ cursor: 'pointer' }}>
-        <span>{group ?? '区分未設定'} · 優待価値 {yen(t.amount)}円</span>
+        <span>{group ?? '区分未設定'} · {t.kind ? `${t.kind} ` : ''}{yen(t.amount)}円</span>
         <span>{pct(c.profit_rate)}</span>
       </div>
       <div className="row mut">
