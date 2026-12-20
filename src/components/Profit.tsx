@@ -58,6 +58,7 @@ export function Profit({ rows, fy, groups }: { rows: Array<{ t: Trade; c: TradeC
           </tbody>
         </table>
       </div>
+      {groups.some((g) => g.attr) && (<>
       <h2>属性別</h2>
       <div className="card">
         <table>
@@ -70,6 +71,7 @@ export function Profit({ rows, fy, groups }: { rows: Array<{ t: Trade; c: TradeC
           </tbody>
         </table>
       </div>
+      </>)}
       <h2>区分別</h2>
       <div className="card">
         <table>

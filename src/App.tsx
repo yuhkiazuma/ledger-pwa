@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AuthError, api, type Group, type Holiday, type Plan, type Trade, type TradeDraft } from './api'
 import { clearConfig, getConfig, setConfig, DEFAULT_PATH } from './github'
-import { calcTrade, FY_MONTHS, fiscalYear, fyLabel, summarize, tradeFY, tradeYM, type TradeCalc } from './lib/calc'
+import { calcTrade, compareByName, FY_MONTHS, fiscalYear, fyLabel, summarize, tradeFY, tradeYM, type TradeCalc } from './lib/calc'
 import { TradeForm } from './components/TradeForm'
 import { Profit } from './components/Profit'
 import { Settings } from './components/Settings'
@@ -43,6 +43,7 @@ function Main({ onLogout }: { onLogout: () => void }) {
   const [err, setErr] = useState('')
   const [editing, setEditing] = useState<TradeDraft | null>(null)
   const [month, setMonth] = useState(0)
+  const [sort, setSort] = useState<'name' | 'date'>(() => (localStorage.getItem('lg_sort') === 'date' ? 'date' : 'name'))
 
   const load = useCallback(async () => {
     try {
@@ -67,6 +68,9 @@ function Main({ onLogout }: { onLogout: () => void }) {
   )
 
   const shown = rows.filter(({ t, group_id }) => (month === 0 || tradeYM(t)?.[1] === month) && (grp === 0 || (grp === -1 ? group_id === null : group_id === grp)))
+  const sorted = useMemo(() => [...shown].sort(sort === 'name'
+    ? (a, b) => compareByName(a.t, b.t) || (b.t.start_date ?? '').localeCompare(a.t.start_date ?? '')
+    : (a, b) => (b.t.start_date ?? '9999').localeCompare(a.t.start_date ?? '9999') || b.t.id - a.t.id), [shown, sort])
   const sum = summarize(shown.map(({ t, c }) => ({ key: 'all', amt: t.amount, calc: c })))[0]
 
   return (
@@ -78,6 +82,13 @@ function Main({ onLogout }: { onLogout: () => void }) {
             <select value={fy} onChange={(e) => setFy(+e.target.value)}>
               {Array.from({ length: 7 }, (_, i) => fiscalYear(new Date().getFullYear(), new Date().getMonth() + 1) + 1 - i).map((y) => <option key={y} value={y}>{fyLabel(y)}</option>)}
             </select>
+          )}
+          {tab === 'list' && (
+            <span className="seg">
+              {([['name', 'あいうえお順'], ['date', '日付順']] as const).map(([k, l]) => (
+                <button key={k} className={sort === k ? 'on' : ''} onClick={() => { setSort(k); localStorage.setItem('lg_sort', k) }}>{l}</button>
+              ))}
+            </span>
           )}
           {tab === 'list' && (
             <select value={month} onChange={(e) => setMonth(+e.target.value)}>
@@ -109,7 +120,7 @@ function Main({ onLogout }: { onLogout: () => void }) {
                 <span>実利益 <b>{yen(sum.profit)}</b> <span className="mut">({pct(sum.rate)})</span></span>
               </div>
             )}
-            {shown.map(({ t, c, group_id }) => <TradeCard key={t.id} t={t} c={c} group={groups.find((a) => a.id === group_id)?.name ?? null} rate={planMap.get(t.rate_set_id ?? -1)?.short ?? null} onEdit={() => setEditing(t)} onChecked={async (v) => { try { await api.setChecked(t.id, v) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } await load() }} />)}
+            {sorted.map(({ t, c, group_id }) => <TradeCard key={t.id} t={t} c={c} group={groups.find((a) => a.id === group_id)?.name ?? null} rate={planMap.get(t.rate_set_id ?? -1)?.short ?? null} onEdit={() => setEditing(t)} onChecked={async (v) => { try { await api.setChecked(t.id, v) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } await load() }} />)}
             {shown.length === 0 && <p className="mut">該当する取引はありません。</p>}
           </>
         )}

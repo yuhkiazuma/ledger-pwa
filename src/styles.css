@@ -48,3 +48,6 @@ details > summary { cursor:pointer; color:var(--mut); padding:6px 0; }
 .tag { display:inline-block; font-size:.72rem; padding:1px 8px; border-radius:999px; background:#e8f2ee; color:var(--g); margin-left:6px; }
 .fab { position:fixed; right:16px; bottom:calc(78px + env(safe-area-inset-bottom)); z-index:5; border-radius:999px; padding:14px 22px; font-size:1.05rem; font-weight:600; box-shadow:0 4px 14px rgba(0,0,0,.25); }
 main { padding-bottom:80px; }
+.seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.seg button { border:0; border-radius:0; background:#fff; padding:9px 12px; color:var(--mut); }
+.seg button.on { background:var(--g); color:#fff; font-weight:600; }

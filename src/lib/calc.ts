@@ -187,3 +187,10 @@ export function tradeFY(t: Parameters<typeof tradeYM>[0]): number | null {
   const ym = tradeYM(t)
   return ym ? fiscalYear(ym[0], ym[1]) : null
 }
+
+// 名称のあいうえお順。読み(kana)があればそれ、なければ名称で並べる。ひらがな・カタカナは同じ扱い。
+const collator = new Intl.Collator('ja')
+export const sortKey = (t: { name: string; kana?: string | null }) => t.kana || t.name
+export const compareByName = (a: { name: string; kana?: string | null }, b: { name: string; kana?: string | null }) => collator.compare(sortKey(a), sortKey(b))
+// 読みの入力が要る名称か（かな以外の文字を含む）
+export const needsReading = (name: string) => /[^\u3040-\u30ff\u30fc・＆&\s]/.test(name)

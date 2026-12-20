@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HOLIDAY_SEED } from './holidays-seed'
-import { fiscalYear, fyLabel, tradeFY, buildPresets, businessDaysBefore, calcTrade, nextBusinessDay, pickPlan, summarize, workday, type RatePlan } from './calc'
+import { compareByName, needsReading, fiscalYear, fyLabel, tradeFY, buildPresets, businessDaysBefore, calcTrade, nextBusinessDay, pickPlan, summarize, workday, type RatePlan } from './calc'
 
 const hol = new Set(HOLIDAY_SEED.map(([d]) => d))
 const stdA: RatePlan = { id: 1, label: '標準A', rate_a: 0.039, divisor: 1, rate_b: 0 }
@@ -116,4 +116,21 @@ describe('年度（10月始まり）', () => {
     expect(tradeFY({ target_year: null, target_month: null, start_date: null })).toBeNull()
   })
   it('ラベル', () => expect(fyLabel(2025)).toBe('2025年度（2025/10〜2026/9）'))
+})
+
+describe('名称のあいうえお順', () => {
+  const sort = (xs: Array<{ name: string; kana?: string }>) => [...xs].sort(compareByName).map((x) => x.name)
+  it('読みがあれば読みで、かな同士はひらがな・カタカナを区別しない', () => {
+    expect(sort([{ name: 'マクドナルド' }, { name: '片倉', kana: 'かたくら' }, { name: 'アスクル' }, { name: '近鉄百貨店', kana: 'きんてつひゃっかてん' }, { name: 'いよぎんHD' }]))
+      .toEqual(['アスクル', 'いよぎんHD', '片倉', '近鉄百貨店', 'マクドナルド'])
+  })
+  it('濁点は第一段階で無視する辞書式の順序', () => {
+    expect(sort([{ name: 'パンパシ' }, { name: 'ハンバーグ' }, { name: 'バナナ' }])).toEqual(['バナナ', 'ハンバーグ', 'パンパシ'])
+  })
+  it('読みが要る名称の判定', () => {
+    expect(needsReading('片倉')).toBe(true)
+    expect(needsReading('KPP')).toBe(true)
+    expect(needsReading('マクドナルド')).toBe(false)
+    expect(needsReading('セブン＆i')).toBe(true)
+  })
 })

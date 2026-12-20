@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Group, Plan, Trade, TradeDraft } from '../api'
-import { buildPresets, calcTrade, nextBusinessDay, type Preset } from '../lib/calc'
+import { buildPresets, calcTrade, needsReading, nextBusinessDay, type Preset } from '../lib/calc'
 import { pct, yen } from '../App'
 
 interface Props {
@@ -69,7 +69,7 @@ export function TradeForm({ initial, plans, groups, history, holidays, onClose, 
     setD((x) => {
       const hit = isNew && x.name !== v ? history.filter((t) => t.name === v).sort((a, b) => (b.start_date ?? '').localeCompare(a.start_date ?? ''))[0] : undefined
       // 既知の銘柄は、前回の金額・数量・種別を引き継ぐ（単価は日々変わるので引き継がない）
-      return hit ? { ...x, name: v, amount: hit.amount, qty: hit.qty, kind: hit.kind } : { ...x, name: v }
+      return hit ? { ...x, name: v, amount: hit.amount, qty: hit.qty, kind: hit.kind, kana: hit.kana ?? null } : { ...x, name: v }
     })
   }
   function onStart(v: string) {
@@ -112,6 +112,11 @@ export function TradeForm({ initial, plans, groups, history, holidays, onClose, 
             <input list="names" value={d.name} onChange={(e) => onName(e.target.value)} autoFocus={isNew} placeholder="例: ○○食品" />
             <datalist id="names">{names.map((x) => <option key={x} value={x} />)}</datalist>
           </label>
+          {needsReading(d.name) && (
+            <label className="full">読み（並び替え用・ひらがな）
+              <input value={d.kana ?? ''} onChange={(e) => set('kana', e.target.value || null)} placeholder="例: かたくら" />
+            </label>
+          )}
           <label>金額（円）<input inputMode="numeric" value={d.amount || ''} onChange={(e) => set('amount', n(e.target.value))} placeholder="3000" /></label>
           <label>単価（円）<input inputMode="numeric" value={d.unit_price || ''} onChange={(e) => set('unit_price', n(e.target.value))} placeholder={prev ? String(prev.unit_price) : '319'} /></label>
           <div className="full">

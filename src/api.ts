@@ -18,6 +18,7 @@ export interface Trade {
   checked: number
   note: string | null
   group_id: number | null
+  kana?: string | null
 }
 export type TradeDraft = Omit<Trade, 'id'> & { id?: number }
 export interface Plan extends RatePlan {
@@ -60,7 +61,7 @@ export const api = {
       code: str(t.code), name, target_year: num(t.target_year, 0) || null, target_month: num(t.target_month, 0) || null,
       kind: str(t.kind), amount: Math.round(num(t.amount)), unit_price: Math.round(num(t.unit_price)),
       qty: Math.round(num(t.qty)), start_date: date(t.start_date), end_date: date(t.end_date),
-      rate_set_id: num(t.rate_set_id, 0) || null, checked: t.checked ? 1 : 0, note: str(t.note), group_id: num(t.group_id, 0) || null,
+      rate_set_id: num(t.rate_set_id, 0) || null, checked: t.checked ? 1 : 0, note: str(t.note), group_id: num(t.group_id, 0) || null, kana: str(t.kana),
     }
     return mutate(`trade: ${name}`, (d) => {
       if (t.id) {
