@@ -8,6 +8,7 @@ export interface StoreData {
   rate_sets: Plan[]
   holidays: Holiday[]
   trades: Trade[]
+  amt_unit?: 100 // 優待価値の基準株数（未設定は旧形式＝取引全体の額）
 }
 
 export const emptyStore = (): StoreData => ({
@@ -16,6 +17,7 @@ export const emptyStore = (): StoreData => ({
   rate_sets: [],
   holidays: HOLIDAY_SEED.map(([date, name]) => ({ date, name })),
   trades: [],
+  amt_unit: 100,
 })
 
 let cache: { data: StoreData; sha: string | null } | null = null
@@ -44,6 +46,11 @@ async function fetchRemote() {
   for (const t of data.trades ?? []) {
     if (typeof t.kind !== 'string') t.kind = null
     else t.kind = t.kind.trim() || null
+  }
+  // 旧形式（優待価値＝取引全体の額）→ 100株あたりへ一度だけ換算（過去の利益は変わらない）
+  if (data.amt_unit !== 100) {
+    for (const t of data.trades ?? []) if (t.qty > 0) t.amount = Math.round((t.amount * 10000) / t.qty) / 100
+    data.amt_unit = 100
   }
   cache = { data, sha: f.sha }
 }

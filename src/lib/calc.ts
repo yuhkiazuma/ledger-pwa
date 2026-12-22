@@ -10,7 +10,7 @@ export interface RatePlan {
 }
 
 export interface TradeInput {
-  amount: number // 金額（円）
+  amount: number // 優待価値（円・100株あたり）
   unit_price: number // 単価
   qty: number
   start_date: string | null // YYYY-MM-DD
@@ -73,6 +73,9 @@ export function diffDays(from: string, to: string): number {
   return Math.round((parseISO(to) - parseISO(from)) / DAY_MS)
 }
 
+// 優待価値は100株あたり。保有株数に比例させる
+export const benefitOf = (t: { amount: number; qty: number }) => (t.amount * t.qty) / 100
+
 export function calcTrade(
   t: TradeInput,
   plan: RatePlan | null,
@@ -91,8 +94,9 @@ export function calcTrade(
   // 率B（制度信用の買付金利・年率）: 買付日に現引きするため1日分のみ
   const fee_b = (principal / 365) * plan.rate_b
   const cost = fee_a + fee_b
-  const profit = t.amount - cost
-  const profit_rate = profit > 0 && t.amount > 0 ? profit / t.amount : null
+  const benefit = benefitOf(t)
+  const profit = benefit - cost
+  const profit_rate = profit > 0 && benefit > 0 ? profit / benefit : null
   return { from_date, to_date, days, fee_a, fee_b, cost, profit, profit_rate }
 }
 

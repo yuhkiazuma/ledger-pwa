@@ -158,7 +158,7 @@ export function TradeForm({ initial, plans, groups, history, holidays, onClose, 
             </div>
             <input value={d.kind ?? ''} onChange={(e) => set('kind', e.target.value || null)} placeholder="その他は自由入力（例: 食事券）" />
           </div>
-          <label>優待価値（円）<input inputMode="numeric" value={d.amount || ''} onChange={(e) => set('amount', n(e.target.value))} placeholder="3000" /></label>
+          <label>優待価値（100株あたり・円）<input inputMode="numeric" value={d.amount || ''} onChange={(e) => set('amount', n(e.target.value))} placeholder="3000" />{d.qty > 0 && d.amount > 0 && d.qty !== 100 && <span className="mut">{d.qty}株で {Math.round((d.amount * d.qty) / 100).toLocaleString()}円</span>}</label>
           <label>取得単価（円）<input inputMode="numeric" value={d.unit_price || ''} onChange={(e) => set('unit_price', n(e.target.value))} placeholder={prev ? String(prev.unit_price) : '319'} /></label>
           <div className="full">
             <div className="lab">数量</div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HOLIDAY_SEED } from './holidays-seed'
-import { suggestNames, groupLabel, ownersOf, compareByName, needsReading, fiscalYear, fyLabel, tradeFY, buildPresets, businessDaysBefore, calcTrade, nextBusinessDay, pickPlan, summarize, workday, type RatePlan } from './calc'
+import { benefitOf, suggestNames, groupLabel, ownersOf, compareByName, needsReading, fiscalYear, fyLabel, tradeFY, buildPresets, businessDaysBefore, calcTrade, nextBusinessDay, pickPlan, summarize, workday, type RatePlan } from './calc'
 
 const hol = new Set(HOLIDAY_SEED.map(([d]) => d))
 const stdA: RatePlan = { id: 1, label: '標準A', rate_a: 0.039, divisor: 1, rate_b: 0 }
@@ -156,4 +156,16 @@ describe('名称の候補', () => {
     expect(suggestNames(h, '')).toEqual([])
   })
   it('名称そのもの（漢字）でも探せる', () => expect(suggestNames(h, '片')).toEqual(['片倉']))
+})
+
+describe('優待価値は100株あたり', () => {
+  const hol = new Set<string>()
+  it('200株なら優待価値は2倍、手数料も株数比例', () => {
+    const t = { amount: 2000, unit_price: 1000, start_date: '2025-01-06', end_date: '2025-01-07' }
+    const a = calcTrade({ ...t, qty: 100 }, stdA, hol)
+    const b = calcTrade({ ...t, qty: 200 }, stdA, hol)
+    expect(benefitOf({ amount: 2000, qty: 200 })).toBe(4000)
+    expect(b.cost!).toBeCloseTo(a.cost! * 2, 9)
+    expect(b.profit!).toBeCloseTo(a.profit! * 2, 9)
+  })
 })

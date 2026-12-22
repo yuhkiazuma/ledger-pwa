@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AuthError, api, type Group, type Holiday, type Plan, type Trade, type TradeDraft } from './api'
 import { clearConfig, getConfig, setConfig, DEFAULT_PATH } from './github'
-import { calcTrade, compareByName, FY_MONTHS, groupLabel, ownersOf, fiscalYear, fyLabel, summarize, tradeFY, tradeYM, type TradeCalc } from './lib/calc'
+import { benefitOf, calcTrade, compareByName, FY_MONTHS, groupLabel, ownersOf, fiscalYear, fyLabel, summarize, tradeFY, tradeYM, type TradeCalc } from './lib/calc'
 import { TradeForm } from './components/TradeForm'
 import { Profit } from './components/Profit'
 import { Settings } from './components/Settings'
@@ -72,7 +72,7 @@ function Main({ onLogout }: { onLogout: () => void }) {
   const sorted = useMemo(() => [...shown].sort(sort === 'name'
     ? (a, b) => compareByName(a.t, b.t) || (b.t.start_date ?? '').localeCompare(a.t.start_date ?? '')
     : (a, b) => (b.t.start_date ?? '9999').localeCompare(a.t.start_date ?? '9999') || b.t.id - a.t.id), [shown, sort])
-  const sum = summarize(shown.map(({ t, c }) => ({ key: 'all', amt: t.amount, calc: c })))[0]
+  const sum = summarize(shown.map(({ t, c }) => ({ key: 'all', amt: benefitOf(t), calc: c })))[0]
 
   return (
     <>
@@ -159,7 +159,7 @@ function TradeCard({ t, c, group, rate, onEdit, onChecked }: { t: Trade; c: Trad
         <b className={c.profit !== null && c.profit <= 0 ? 'neg' : ''}>{c.profit === null ? '—' : `${yen(c.profit)}円`}</b>
       </div>
       <div className="row mut" onClick={onEdit} style={{ cursor: 'pointer' }}>
-        <span>{group ?? '区分未設定'} · {t.kind ? `${t.kind} ` : ''}{yen(t.amount)}円</span>
+        <span>{group ?? '区分未設定'} · {t.kind ? `${t.kind} ` : ''}{yen(benefitOf(t))}円</span>
         <span>{pct(c.profit_rate)}</span>
       </div>
       <div className="row mut">

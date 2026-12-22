@@ -1,13 +1,13 @@
 import { useMemo } from 'react'
 import type { Group, Trade } from '../api'
-import { FY_MONTHS, fyLabel, groupLabel, ownersOf, summarize, tradeYM, type TradeCalc } from '../lib/calc'
+import { benefitOf, FY_MONTHS, fyLabel, groupLabel, ownersOf, summarize, tradeYM, type TradeCalc } from '../lib/calc'
 import { pct, yen } from '../App'
 
 // rows は選択中の年度（10月始まり）の取引のみ。年度・月は開始日で決める。
 export function Profit({ rows, fy, groups }: { rows: Array<{ t: Trade; c: TradeCalc; group_id: number | null }>; fy: number; groups: Group[] }) {
   const monthly = useMemo(() => {
     const s = summarize(
-      rows.map(({ t, c }) => ({ key: String(tradeYM(t)?.[1] ?? 0), amt: t.amount, calc: c })),
+      rows.map(({ t, c }) => ({ key: String(tradeYM(t)?.[1] ?? 0), amt: benefitOf(t), calc: c })),
     )
     return FY_MONTHS.map((m) => s.find((x) => +x.key === m) ?? { key: String(m), count: 0, amt: 0, fee: 0, profit: 0, rate: null })
   }, [rows])
@@ -19,13 +19,13 @@ export function Profit({ rows, fy, groups }: { rows: Array<{ t: Trade; c: TradeC
     const multi = ownersOf(groups).length >= 2
     const name = (id: number | null) => { const g = groups.find((a) => a.id === id); return g ? groupLabel(g, multi) : '区分未設定' }
     return summarize(
-      rows.map(({ t, c, group_id }) => ({ key: name(group_id), amt: t.amount, calc: c })),
+      rows.map(({ t, c, group_id }) => ({ key: name(group_id), amt: benefitOf(t), calc: c })),
     )
   }, [rows, groups])
   const byAttr = useMemo(() => {
     const attr = (id: number | null) => groups.find((a) => a.id === id)?.attr || '名義未設定'
     return summarize(
-      rows.map(({ t, c, group_id }) => ({ key: attr(group_id), amt: t.amount, calc: c })),
+      rows.map(({ t, c, group_id }) => ({ key: attr(group_id), amt: benefitOf(t), calc: c })),
     )
   }, [rows, groups])
   const max = Math.max(1, ...monthly.map((m) => m.profit))
