@@ -40,6 +40,11 @@ async function fetchRemote() {
   }
   const data = JSON.parse(f.text) as StoreData
   if (data.version !== 1) throw new Error(`未対応のデータ形式: ${String(data.version)}`)
+  // 取り込み時の不正値（文字列以外の kind など）を読み込み時に無害化する
+  for (const t of data.trades ?? []) {
+    if (typeof t.kind !== 'string') t.kind = null
+    else t.kind = t.kind.trim() || null
+  }
   cache = { data, sha: f.sha }
 }
 
